@@ -1,0 +1,43 @@
+schema: spec-driven
+
+context: |
+  Language: pt-BR
+  All artifacts must be written in pt-BR.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Projeto: biblioteca TypeScript que gera, a partir da ABI, o acesso a contratos
+  inteligentes em múltiplas redes simultâneas, agnóstica da biblioteca de conexão.
+  Será base de um artigo científico.
+  Decisões fixas:
+  - Monorepo com 3 pacotes: core (sem dependência blockchain), adapter-viem,
+    adapter-web3 (web3.js SOMENTE v1); libs blockchain como peerDependencies.
+  - Adaptador usa a lib inteira; o core normaliza retorno/recibo/erro guiado
+    SOMENTE pelos tipos da ABI (nada específico de aplicação).
+  - Adaptador escolhido por rede. Nonce manager e telemetria ficam no core.
+  - Suíte de conformidade única, contrato de teste sintético, nó local Anvil.
+  - API REST gerada da ABI é um handler agnóstico (Web Request -> Response).
+  - Fase 2 (fora de escopo agora): eventos, carteira de navegador, failover de
+    RPC, adaptador ethers. Fora: CLI de geração de tipos.
+  - Assinatura na fase 1: private key por rede (backend).
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
