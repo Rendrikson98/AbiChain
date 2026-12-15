@@ -2,7 +2,7 @@
 
 Planejamento dos próximos passos do repositório. Cada etapa vira uma exploração (`openspec-explore`) seguida de uma change (`openspec-propose`). As decisões já fixadas estão em `openspec/config.yaml`; este arquivo registra apenas a ordem e o que falta decidir.
 
-**Legenda:** ✅ concluído · 🟢 definido, pronto para aplicar · ⚪ a explorar
+**Legenda:** ✅ concluído · 🟡 em andamento · 🟢 definido, pronto para aplicar · ⚪ a explorar
 
 ---
 
@@ -10,8 +10,8 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 
 | # | Etapa | Tipo | Depende de | Status |
 |---|---|---|---|---|
-| 0 | Preparação do ambiente | tarefa | — | ⚪ |
-| 1 | `add-core-multichain-adapters` | change | 0 | 🟢 |
+| 0 | Preparação do ambiente | tarefa | — | 🟡 Foundry e git feitos; falta nome e licença |
+| 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ⚪ |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ⚪ |
 | 4 | Publicação e CI | change | 1, 2, 3 | ⚪ |
@@ -30,7 +30,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 
 ---
 
-## 1. `add-core-multichain-adapters` 🟢
+## 1. `add-core-multichain-adapters` ✅
 
 Fundação: monorepo, cliente gerado da ABI, multi-rede (`on`/`all`), adaptadores viem e web3.js v1, normalização, erros, nonce, gas com teto de custo e suíte de conformidade. Artefatos em `openspec/changes/add-core-multichain-adapters/`.
 
