@@ -1,0 +1,22 @@
+{
+  "name": "abichain-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/adapter-viem",
+    "packages/adapter-web3",
+    "packages/conformance"
+  ],
+  "scripts": {
+    "pretest": "npm run build",
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@abichain/conformance",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "compile": "forge build"
+  },
+  "dependencies": {
+    "@abichain/core": "0.0.0"
+  },
+  "peerDependencies": {},
+  "devDependencies": {
+    "@abichain/adapter-viem": "0.0.0",
+    "@abichain/adapter-web3": "0.0.0",
+    "viem": "^2.58.13",
+    "web3": "1.10.4"
+  }
+}
