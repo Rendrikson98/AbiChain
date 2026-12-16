@@ -6,27 +6,29 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 
 ---
 
+**Ordem:** tudo é construído e validado localmente primeiro (Anvil, scripts na máquina). Publicação, remoto e CI ficam para a última etapa.
+
 ## Visão geral
 
 | # | Etapa | Tipo | Depende de | Status |
 |---|---|---|---|---|
-| 0 | Preparação do ambiente | tarefa | — | 🟡 Foundry e git feitos; falta nome e licença |
+| 0 | Preparação do ambiente local | tarefa | — | ✅ Foundry, Node e git locais |
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
-| 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | 🟡 aplicada, falta revisar e arquivar |
-| 4 | Publicação e CI | change | 1, 2, 3 | ⚪ |
-| 5 | Avaliação para o artigo | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | ⚪ |
-| 6 | Fase 2 (backlog) | changes futuras | 4 | ⚪ |
+| 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | ⚪ próxima |
+| 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
+| 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
 ---
 
-## 0. Preparação do ambiente
+## 0. Preparação do ambiente local ✅
 
-- Instalar o Foundry (`anvil` e `forge`); hoje não está instalado na máquina.
-- Iniciar o repositório git e definir o remoto.
-- Decidir **nome da biblioteca**, **escopo npm** e **licença** (open questions do design da change 1). Não bloqueiam a change 1, mas bloqueiam a etapa 4.
+- Foundry (`anvil` e `forge`) instalado em `~/.foundry/bin`; a suíte o encontra mesmo fora do PATH.
+- Node 22, 24 e 26 via `fnm`; suíte completa testada no 22, 24 e 26.
+- Repositório git local com o histórico das changes.
 
-**Pronto quando:** `anvil --version` e `forge --version` funcionam e o repositório tem o primeiro commit.
+Nome, escopo npm, licença e remoto passaram para a etapa 6.
 
 ---
 
@@ -54,7 +56,7 @@ Medir automaticamente cada operação, por função e por rede. É a base do exp
 
 ---
 
-## 3. `add-abi-rest-handler` 🟡
+## 3. `add-abi-rest-handler` ✅
 
 Gerar, a partir da ABI, endpoints HTTP como handler agnóstico (Web `Request` → `Response`), plugável em Express, Fastify, Hono etc.
 
@@ -70,47 +72,41 @@ Gerar, a partir da ABI, endpoints HTTP como handler agnóstico (Web `Request` �
 
 ---
 
-## 4. Publicação e CI ⚪
+## 4. Avaliação para o artigo (local) ⚪
 
-- Nome, escopo npm e licença definidos (etapa 0).
-- CI rodando build, testes unitários e suíte de conformidade com Anvil.
-- Versionamento e processo de release dos três pacotes.
-- README raiz com instalação, exemplo mínimo e guia de troca de adaptador.
+Fica fora da biblioteca (pasta ou repositório próprio, a decidir) e usa os pacotes do workspace como dependência local, sem publicar. Todos os experimentos rodam primeiro na máquina, com Anvil e a telemetria da etapa 2.
 
-**Pronto quando:** os pacotes são publicados em versão `0.x` e o CI passa a cada push.
+### 4.1 Overhead da camada
+- Mesmas operações (leitura, transação, deploy) com a biblioteca e com viem e web3 v1 puros, sequenciais, no Anvil.
+- Métrica: tempo das fases do core (`validate`, `fee`, `nonce`, `normalize`) e diferença de tempo total contra o uso direto.
 
----
-
-## 5. Avaliação para o artigo ⚪
-
-Fica fora da biblioteca (pasta ou repositório próprio, a decidir). Usa a biblioteca como dependência.
-
-### 5.1 Estudo de caso: StreamingChain-Backend
-- Adotar a biblioteca no backend legado com o adaptador web3.js v1.
+### 4.2 Estudo de caso: StreamingChain-Backend
+- Adotar a biblioteca no backend legado com o adaptador web3.js v1, rodando contra Anvil no lugar do Ganache (descontinuado) usado no original.
 - Trocar para o adaptador viem sem alterar o código da aplicação.
 - Métricas: linhas de código de integração antes/depois (`cloc`), arquivos alterados na adoção e na troca.
-- **Explorar:** se o projeto é atualizado no próprio repositório ou em um fork; como lidar com o Ganache (descontinuado) usado no original.
+- **Explorar:** atualizar no próprio repositório ou em um fork local.
 
-### 5.2 Experimento multi-rede: custo e latência
-- Mesmo contrato em várias redes de teste, medido pela telemetria.
-- **Explorar:** quais redes (ex.: Sepolia, Polygon Amoy, Arbitrum Sepolia), número de execuções, obtenção de saldo em faucets, horários das medições.
+### 4.3 Experimento multi-rede: custo e latência
+- Primeiro local: várias instâncias Anvil simultâneas simulando redes diferentes (`chainId`, tempo de bloco e preço de gas distintos), medidas pela telemetria, com comparação por fase entre viem e web3 v1.
+- Depois, opcional: repetir em testnets públicas (ex.: Sepolia, Polygon Amoy, Arbitrum Sepolia) para validar os números em rede real.
+- **Explorar:** configuração das redes locais, número de execuções, e se as testnets entram no artigo.
 
-### 5.3 Experimento: migração por IA × troca de adaptador
-- Pedir a uma IA a migração direta web3 v1 → viem do código legado e rodar a suíte de conformidade (ou testes equivalentes) sobre o resultado.
+### 4.4 Experimento: migração por IA × troca de adaptador
+- Pedir a uma IA a migração direta web3 v1 → viem do código legado e rodar a suíte de conformidade (ou testes equivalentes) sobre o resultado, no Anvil.
 - Métrica: divergências de comportamento introduzidas (tipos, erros, revert), tempo e esforço de revisão.
 - **Explorar:** quais modelos, prompts, número de repetições e como tornar o protocolo reprodutível.
 
-### 5.4 Comparação com bibliotecas existentes
+### 4.5 Comparação com bibliotecas existentes
 - Mesmo conjunto de operações escrito com web3.js, ethers, viem e a biblioteca; comparar código necessário.
 - Levantamento de trabalhos relacionados, incluindo se já existe geração de API REST a partir da ABI.
 
-**Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas/gráficos prontos para o artigo.
+**Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas/gráficos prontos para o artigo, todos reproduzíveis com um comando local.
 
 ---
 
-## 6. Fase 2 (backlog)
+## 5. Fase 2 (backlog)
 
-Sem ordem definida; cada item será explorado quando a etapa 4 estiver concluída.
+Sem ordem definida; cada item vira exploração + change e é validado localmente com a suíte de conformidade.
 
 - Eventos e subscriptions (incluindo leitura de eventos passados).
 - Carteira de navegador (provedor EIP-1193, ex.: MetaMask).
@@ -121,11 +117,25 @@ Sem ordem definida; cada item será explorado quando a etapa 4 estiver concluíd
 
 ---
 
+## 6. Publicação e CI ⚪
+
+Última etapa, depois de tudo validado localmente.
+
+- Nome da biblioteca, escopo npm e licença.
+- Repositório remoto.
+- CI rodando build, testes unitários e suíte de conformidade com Anvil.
+- Versionamento e processo de release dos pacotes (`core`, `adapter-viem`, `adapter-web3`, `rest`).
+- README raiz com instalação, exemplo mínimo e guia de troca de adaptador.
+
+**Pronto quando:** os pacotes são publicados em versão `0.x` e o CI passa a cada push.
+
+---
+
 ## Decisões pendentes
 
 | Decisão | Bloqueia |
 |---|---|
-| Nome da biblioteca, escopo npm e licença | etapa 4 |
-| Redes de teste do experimento | etapa 5.2 |
-| Protocolo do experimento com IA | etapa 5.3 |
-| Local do código de avaliação (pasta ou repositório) | etapa 5 |
+| Local do código de avaliação (pasta ou repositório) | etapa 4 |
+| Configuração das redes locais e se testnets entram no artigo | etapa 4.3 |
+| Protocolo do experimento com IA | etapa 4.4 |
+| Nome da biblioteca, escopo npm e licença | etapa 6 |
