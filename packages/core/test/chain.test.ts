@@ -204,6 +204,15 @@ describe('contract-client', () => {
     await c.on('local').deposit();
     expect(local.count('getPendingNonce')).toBe(2);
   });
+  test('networkGas devolve cópia dos padrões da rede', () => {
+    const { chain } = setup({ local: { maxCostWei: 10n ** 18n, gasMargin: 0.5 } });
+    const g = chain.networkGas('local');
+    expect(g).toMatchObject({ maxCostWei: 10n ** 18n, gasMargin: 0.5 });
+    (g as any).maxCostWei = 1n;
+    expect(chain.networkGas('local').maxCostWei).toBe(10n ** 18n);
+    expect(chain.networkGas('sepolia').maxCostWei).toBeUndefined();
+    expect(() => chain.networkGas('nenhuma')).toThrow(/não está configurada/);
+  });
   test('espera inválida na configuração', () => {
     for (const cfg of [{ timeoutMs: 0 }, { receiptPollingMs: -1 }, { receiptPollingMs: 1.5 }]) {
       expect(() => createChain({ networks: { local: { adapter: new FakeAdapter(), ...cfg } } })).toThrow(/inteiro positivo/);

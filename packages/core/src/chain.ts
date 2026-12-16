@@ -280,7 +280,10 @@ export function createChain(config: ChainConfig) {
     return Promise.all(target.map(async (n) => [n, await settle(deployOne(params, n))] as const)).then(Object.fromEntries);
   }
 
-  return { contract, deploy, networks: () => [...networks.keys()] };
+  /** Cópia dos padrões de gas validados da rede (ex.: para checar se há teto de custo). */
+  const networkGas = (name: string): Readonly<CallOptions> => ({ ...network(name).gas });
+
+  return { contract, deploy, networks: () => [...networks.keys()], networkGas };
 }
 
 export type Chain = ReturnType<typeof createChain>;

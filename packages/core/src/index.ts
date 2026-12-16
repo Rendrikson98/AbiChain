@@ -6,3 +6,4 @@ export type { CallOptions } from './validate.js';
 export type { ContractHandle, ContractMethods, Deployed, OutputOf, ReturnOf, Settled } from './types.js';
 export { toChecksumAddress, isAddress } from './checksum.js';
 export type { Phase, TelemetryCallback, TelemetryEvent } from './telemetry.js';
+export { canonicalType, indexFunctions, isRead, resolveFunction, signature, type AbiFunction, type AbiParameter, type FunctionIndex } from './abi.js';

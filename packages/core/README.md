@@ -107,6 +107,14 @@ Precedência: chamada > rede > padrão. O modelo de preço da chamada substitui 
 
 `params`: `{ abi, bytecode, args?, name?, value?, ...opções de gas }`. Com uma rede devolve `{ address, receipt }` e lança em erro; com uma lista devolve um resultado por rede, como `all()`.
 
+### `chain.networks()` e `chain.networkGas(rede)`
+
+`networks()` lista os nomes das redes configuradas. `networkGas(rede)` devolve uma cópia dos padrões de gas validados da rede (por exemplo, para conferir se há `maxCostWei`); rede inexistente lança erro `config`.
+
+### Utilitários de ABI
+
+Para quem gera código ou rotas a partir da ABI (como `@abichain/rest`): `indexFunctions(abi)` indexa as funções por nome e por assinatura, `resolveFunction(index, nomeOuAssinatura, args)` escolhe a sobrecarga pela quantidade de argumentos, `signature(fn)` devolve a assinatura canônica (`transfer(address,uint256)`), `isRead(fn)` diz se é `view`/`pure` e `canonicalType(param)` expande tuples.
+
 ## Formato normalizado
 
 | Tipo na ABI | Valor recebido |

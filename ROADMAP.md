@@ -12,8 +12,8 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 |---|---|---|---|---|
 | 0 | Preparação do ambiente | tarefa | — | 🟡 Foundry e git feitos; falta nome e licença |
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
-| 2 | `add-telemetry` | change | 1 | 🟡 aplicada, falta revisar e arquivar |
-| 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ⚪ |
+| 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
+| 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | 🟡 aplicada, falta revisar e arquivar |
 | 4 | Publicação e CI | change | 1, 2, 3 | ⚪ |
 | 5 | Avaliação para o artigo | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | ⚪ |
 | 6 | Fase 2 (backlog) | changes futuras | 4 | ⚪ |
@@ -40,7 +40,7 @@ Fundação: monorepo, cliente gerado da ABI, multi-rede (`on`/`all`), adaptadore
 
 ---
 
-## 2. `add-telemetry` 🟡
+## 2. `add-telemetry` ✅
 
 Medir automaticamente cada operação, por função e por rede. É a base do experimento de custo e latência do artigo, por isso vem antes da API REST.
 
@@ -54,7 +54,7 @@ Medir automaticamente cada operação, por função e por rede. É a base do exp
 
 ---
 
-## 3. `add-abi-rest-handler` ⚪
+## 3. `add-abi-rest-handler` 🟡
 
 Gerar, a partir da ABI, endpoints HTTP como handler agnóstico (Web `Request` → `Response`), plugável em Express, Fastify, Hono etc.
 
@@ -126,8 +126,6 @@ Sem ordem definida; cada item será explorado quando a etapa 4 estiver concluíd
 | Decisão | Bloqueia |
 |---|---|
 | Nome da biblioteca, escopo npm e licença | etapa 4 |
-| Modelo de segurança dos endpoints de escrita | etapa 3 |
-| Formato de saída da telemetria | etapa 2 |
 | Redes de teste do experimento | etapa 5.2 |
 | Protocolo do experimento com IA | etapa 5.3 |
 | Local do código de avaliação (pasta ou repositório) | etapa 5 |

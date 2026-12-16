@@ -6,6 +6,7 @@
     "packages/core",
     "packages/adapter-viem",
     "packages/adapter-web3",
+    "packages/rest",
     "packages/conformance"
   ],
   "scripts": {
