@@ -175,6 +175,34 @@ describe('contract-client', () => {
     expect(e).toMatchObject({ kind: 'revert', reason: 'Only owner', network: 'local', contract: 'Token', fn: 'transfer(address,uint256)' });
     expect(local.calls.find((x) => x.method === 'read')!.req.from).toBe(ACCOUNT);
   });
+  test('revert minerado que consome o limite sem motivo vira out-of-gas', async () => {
+    const { c, local } = setup();
+    local.revertMined = true;
+    local.gasUsed = 49_300n; // >= 63/64 de 50 000: falta de gas numa subchamada
+    const e = await rejects(c.on('local').transfer(A, 1n, { gas: 50_000n }));
+    expect(e).toMatchObject({ kind: 'out-of-gas', fn: 'transfer(address,uint256)' });
+    expect(e.reason).toContain('49300 de 50000');
+  });
+  test('consumo alto com motivo no replay continua revert', async () => {
+    const { c, local } = setup();
+    local.revertMined = true;
+    local.gasUsed = 50_000n;
+    local.readError = { message: 'Returned error: execution reverted: Only owner' };
+    expect(await rejects(c.on('local').transfer(A, 1n, { gas: 50_000n }))).toMatchObject({ kind: 'revert', reason: 'Only owner' });
+  });
+  test('replay com erro de RPC não conta como motivo', async () => {
+    const { c, local } = setup();
+    local.revertMined = true;
+    local.gasUsed = 50_000n;
+    local.readError = new Error("CONNECTION ERROR: Couldn't connect to node");
+    expect((await rejects(c.on('local').transfer(A, 1n, { gas: 50_000n }))).kind).toBe('out-of-gas');
+  });
+  test('revert sem motivo abaixo de 63/64 do limite continua revert', async () => {
+    const { c, local } = setup();
+    local.revertMined = true;
+    local.gasUsed = 49_000n;
+    expect((await rejects(c.on('local').transfer(A, 1n, { gas: 50_000n }))).kind).toBe('revert');
+  });
   test('revert na estimativa decodifica Error(string)', async () => {
     const { c, local } = setup();
     local.estimateError = { message: 'Returned error: execution reverted', data: '0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000a4f6e6c79206f776e657200000000000000000000000000000000000000000000' };
@@ -257,6 +285,26 @@ describe('gas', () => {
   test('modelos misturados na chamada', async () => {
     const { c } = setup();
     expect((await rejects(c.on('local').deposit({ gasPrice: 1n, maxFeePerGas: 2n }))).kind).toBe('invalid-argument');
+  });
+  test('limite fixo da rede em transação e deploy, sem estimar', async () => {
+    const { chain, c, local } = setup({ local: { gas: 500_000n } });
+    await c.on('local').deposit();
+    await chain.deploy({ abi, bytecode: BYTECODE, args: [1n] }, 'local');
+    expect(local.sent.map((s) => s.gas)).toStrictEqual([500_000n, 500_000n]);
+    expect(local.count('estimateGas')).toBe(0);
+  });
+  test('precedência: gas da chamada sobrepõe o limite da rede', async () => {
+    const { c, local } = setup({ local: { gas: 500_000n } });
+    await c.on('local').deposit({ gas: 100_000n });
+    expect(local.sent[0].gas).toBe(100_000n);
+  });
+  test('limite inválido na rede', () => {
+    for (const gas of [0n, -1n]) {
+      try {
+        createChain({ networks: { x: { adapter: new FakeAdapter(), gas: { gas } } } });
+        throw new Error('não lançou');
+      } catch (e) { expect((e as ChainError).kind).toBe('config'); }
+    }
   });
   test('precedência: chamada sobrepõe a margem da rede', async () => {
     const { c, local } = setup({ local: { gasMargin: 0.3 } });

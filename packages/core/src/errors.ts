@@ -1,7 +1,7 @@
 import { hexToBytes } from '@noble/hashes/utils.js';
 
 export type ChainErrorKind =
-  | 'revert' | 'rpc' | 'funds' | 'nonce' | 'timeout' | 'invalid-argument' | 'config' | 'unknown';
+  | 'revert' | 'out-of-gas' | 'rpc' | 'funds' | 'nonce' | 'timeout' | 'invalid-argument' | 'config' | 'unknown';
 
 export interface ChainErrorParts {
   kind: ChainErrorKind;

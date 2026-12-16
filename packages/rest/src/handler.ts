@@ -36,7 +36,7 @@ type HttpKind = ChainErrorKind | 'not-found' | 'method-not-allowed' | 'forbidden
 
 const STATUS: Record<HttpKind, number> = {
   'invalid-argument': 400, 'forbidden': 403, 'not-found': 404, 'method-not-allowed': 405, 'nonce': 409,
-  'revert': 422, 'funds': 422, 'config': 500, 'unknown': 500, 'rpc': 502, 'timeout': 504,
+  'revert': 422, 'out-of-gas': 422, 'funds': 422, 'config': 500, 'unknown': 500, 'rpc': 502, 'timeout': 504,
 };
 
 class HttpError extends Error {

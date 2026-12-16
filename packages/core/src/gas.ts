@@ -22,7 +22,7 @@ export function resolveGas(call: CallOptions, network: CallOptions): ResolvedGas
     if (priceSrc[k] !== undefined) price[k] = priceSrc[k];
   }
   return {
-    gas: call.gas,
+    gas: call.gas ?? network.gas,
     gasMargin: call.gasMargin ?? network.gasMargin ?? DEFAULT_GAS_MARGIN,
     price,
     maxCostWei: call.maxCostWei ?? network.maxCostWei,

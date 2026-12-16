@@ -85,7 +85,7 @@ export async function multichain(rpcA: string, rpcB: string, privateKey: Hex, ab
 Cada rede: `{ adapter, gas?, timeoutMs?, receiptPollingMs? }`.
 
 - `adapter`: criado com RPC e, opcionalmente, chave privada. Sem chave a rede é somente leitura.
-- `gas`: padrões da rede — `gasMargin`, `maxFeePerGas` + `maxPriorityFeePerGas` (EIP-1559) **ou** `gasPrice` (legado), `maxCostWei`. Misturar os dois modelos de preço é erro `config` na criação.
+- `gas`: padrões da rede — `gas` (limite fixo: sem estimativa; a opção `gas` da chamada prevalece), `gasMargin`, `maxFeePerGas` + `maxPriorityFeePerGas` (EIP-1559) **ou** `gasPrice` (legado), `maxCostWei`. Misturar os dois modelos de preço é erro `config` na criação.
 - `timeoutMs`: espera máxima pela inclusão em bloco, contada do envio (padrão 120 000). Ao estourar, o core para de consultar o nó e lança `timeout`.
 - `receiptPollingMs`: intervalo entre consultas ao recibo (padrão 1 000). A espera é feita pelo core, então é idêntica para qualquer adaptador; em nó local, valores como 50 evitam esperas inúteis.
 
@@ -141,7 +141,9 @@ Recibo: `{ network, hash, status: 'success', blockNumber, gasUsed, effectiveGasP
 
 ## Erros
 
-Todo erro é um `ChainError` com `network`, `contract`, `fn`, `kind`, `reason` e `cause` (erro original). `kind`: `revert`, `rpc`, `funds`, `nonce`, `timeout`, `invalid-argument`, `config`, `unknown`. Argumentos e configuração inválidos são rejeitados antes de acessar a rede.
+Todo erro é um `ChainError` com `network`, `contract`, `fn`, `kind`, `reason` e `cause` (erro original). `kind`: `revert`, `out-of-gas`, `rpc`, `funds`, `nonce`, `timeout`, `invalid-argument`, `config`, `unknown`. Argumentos e configuração inválidos são rejeitados antes de acessar a rede.
+
+`out-of-gas`: a transação foi minerada, reverteu e consumiu ao menos 63/64 do limite enviado, sem motivo de revert na nova chamada (replay). É falta de gas (inclusive numa subchamada) ou, em contratos antigos, a instrução `INVALID`. Acontece, por exemplo, quando transações concorrentes estimam o gas sobre o mesmo estado e uma delas segue um caminho mais caro; reenvie com `gas` maior ou use um limite fixo na rede.
 
 ## Nonce
 

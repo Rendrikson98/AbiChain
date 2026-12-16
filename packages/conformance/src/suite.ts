@@ -178,6 +178,12 @@ export function runConformance(name: string, factory: AdapterFactory) {
       test('revert minerado (gas explícito) recupera o motivo', async () => {
         expect(await rejects(c.on('local').failWithReason({ gas: 100_000n }))).toMatchObject({ kind: 'revert', reason: 'Only owner' });
       });
+      test('limite de gas esgotado (minerada) vira out-of-gas', async () => {
+        const e = await rejects(c.on('local').increment({ gas: 22_000n }));
+        expect(e).toMatchObject({ kind: 'out-of-gas', fn: 'increment()' });
+        expect(e.reason).toContain('22000');
+        expect((e.cause as any).status).toBe('reverted');
+      });
       test('revert em leitura', async () => {
         expect(await rejects(c.on('local').readRevert())).toMatchObject({ kind: 'revert', reason: 'Read failed' });
       });

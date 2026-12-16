@@ -14,7 +14,7 @@ import { prepareCall, validateGasOptions, type CallOptions } from './validate.js
 export interface NetworkConfig {
   adapter: ChainAdapter;
   /** Padrões de gas da rede: gasMargin, maxFeePerGas, maxPriorityFeePerGas, gasPrice, maxCostWei. */
-  gas?: Omit<CallOptions, 'value' | 'gas'>;
+  gas?: Omit<CallOptions, 'value'>;
   /** Tempo máximo para a inclusão em bloco, contado do envio. Padrão: 120 s. */
   timeoutMs?: number;
   /** Intervalo entre consultas ao recibo. Padrão: 1 s. */
@@ -51,7 +51,7 @@ interface Network {
 
 interface Ctx { network: string; contract?: string; fn: string }
 
-const NETWORK_GAS_KEYS = ['gasMargin', 'maxFeePerGas', 'maxPriorityFeePerGas', 'gasPrice', 'maxCostWei'];
+const NETWORK_GAS_KEYS = ['gas', 'gasMargin', 'maxFeePerGas', 'maxPriorityFeePerGas', 'gasPrice', 'maxCostWei'];
 
 function withContext(e: unknown, adapter: ChainAdapter, ctx: Ctx): ChainError {
   if (e instanceof ChainError) {
@@ -92,6 +92,7 @@ export function createChain(config: ChainConfig) {
   for (const [name, n] of Object.entries(config.networks ?? {})) {
     if (!n?.adapter) throw configError(`rede "${name}" sem adaptador`);
     const gas = validateGasOptions((n.gas ?? {}) as Record<string, unknown>, NETWORK_GAS_KEYS, (r) => configError(`rede "${name}": ${r}`));
+    if (gas.gas === 0n) throw configError(`rede "${name}": gas deve ser inteiro positivo`);
     for (const k of ['timeoutMs', 'receiptPollingMs'] as const) {
       if (!positiveInt(n[k])) throw configError(`rede "${name}": ${k} deve ser inteiro positivo`);
     }
@@ -171,11 +172,19 @@ export function createChain(config: ChainConfig) {
       rec.set({ hash: receipt.hash, gasUsed: receipt.gasUsed, effectiveGasPrice: receipt.effectiveGasPrice, costWei: receipt.costWei });
       if (receipt.status === 'reverted') {
         rec.fail('receipt'); // minerada e revertida: o recibo reportou a falha
-        let reason = `${REVERT_WITHOUT_REASON} (motivo indisponível)`;
+        let replayed: ChainError | undefined;
         if (replay) {
-          try { await replay(); } catch (e) { reason = withContext(e, adapter, ctx).reason; }
+          try { await replay(); } catch (e) { replayed = withContext(e, adapter, ctx); }
         }
-        throw new ChainError({ kind: 'revert', reason, cause: receipt, ...ctx });
+        // Design G1: sem motivo de revert no replay e consumo >= 63/64 do limite (EIP-150 deixa 1/64 ao chamador) = falta de gas.
+        const motive = replayed?.kind === 'revert' && replayed.reason !== REVERT_WITHOUT_REASON;
+        if (!motive && receipt.gasUsed * 64n >= gas * 63n) {
+          throw new ChainError({
+            kind: 'out-of-gas', cause: receipt, ...ctx,
+            reason: `limite de gas esgotado: ${receipt.gasUsed} de ${gas} (ou instrução INVALID, que consome todo o gas)`,
+          });
+        }
+        throw new ChainError({ kind: 'revert', reason: replayed?.reason ?? `${REVERT_WITHOUT_REASON} (motivo indisponível)`, cause: receipt, ...ctx });
       }
       return receipt;
     } catch (e) {

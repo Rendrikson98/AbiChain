@@ -75,7 +75,7 @@ Corpo `{ "error": { "kind", "reason" } }`, sem a causa original:
 | `not-found` | 404 |
 | `method-not-allowed` | 405 |
 | `nonce` | 409 |
-| `revert`, `funds` | 422 |
+| `revert`, `out-of-gas`, `funds` | 422 |
 | `config`, `unknown` | 500 |
 | `rpc` | 502 |
 | `timeout` | 504 |

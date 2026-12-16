@@ -147,7 +147,7 @@ describe('escrita', () => {
 });
 
 describe('erros mapeados', () => {
-  test('revert e funds 422, rpc 502, timeout 504, sem causa no corpo', async () => {
+  test('revert, out-of-gas e funds 422, rpc 502, timeout 504, sem causa no corpo', async () => {
     const s = setup();
     s.local.estimateError = { message: 'execution reverted', data: REVERT_DATA };
     expect(await body(await s.post('/local/Token/transfer', { args: [A, 1] }))).toStrictEqual([422, { error: { kind: 'revert', reason: 'Only owner' } }]);
@@ -157,6 +157,12 @@ describe('erros mapeados', () => {
     const [status, json] = await body(await s.get(`/local/Token/balanceOf${args(A)}`));
     expect(status).toBe(502);
     expect(Object.keys(json.error)).toStrictEqual(['kind', 'reason']);
+    s.local.estimateError = undefined;
+    s.local.readError = undefined;
+    s.local.revertMined = true;
+    s.local.gasUsed = 120_000n; // estimativa 100 000 + 20%: limite inteiro consumido
+    expect(await body(await s.post('/local/Token/transfer', { args: [A, 1] }))).toMatchObject([422, { error: { kind: 'out-of-gas' } }]);
+    s.local.revertMined = false;
     const t = setup({ timeoutMs: 30 });
     t.local.pendingPolls = Infinity;
     expect((await t.post('/local/Token/transfer', { args: [A, 1] })).status).toBe(504);

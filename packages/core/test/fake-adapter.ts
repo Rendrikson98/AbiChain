@@ -17,6 +17,7 @@ export class FakeAdapter implements ChainAdapter {
   estimateError?: unknown;
   writeError?: (req: WriteRequest | DeployRequest) => unknown;
   revertMined = false;
+  gasUsed = 21_000n;
   delayMs = 0;
   hang = false;
   /** Quantas consultas ao recibo devolvem null antes da confirmação; Infinity = nunca minera. */
@@ -57,7 +58,7 @@ export class FakeAdapter implements ChainAdapter {
       left: this.pendingPolls,
       receipt: {
         status: this.revertMined ? 'reverted' : 'success', transactionHash: hash,
-        blockNumber: BigInt(this.block), gasUsed: 21_000n, effectiveGasPrice: price, contractAddress: deploy ? CONTRACT.toLowerCase() : null,
+        blockNumber: BigInt(this.block), gasUsed: this.gasUsed, effectiveGasPrice: price, contractAddress: deploy ? CONTRACT.toLowerCase() : null,
       },
     });
     return hash;
