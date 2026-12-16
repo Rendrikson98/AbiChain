@@ -16,7 +16,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
-| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 com primeira medição |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 concluído |
 | 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
 | 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
@@ -74,34 +74,43 @@ Gerar, a partir da ABI, endpoints HTTP como handler agnóstico (Web `Request` �
 
 ## 4. Avaliação para o artigo (local) 🟡
 
-Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só a biblioteca), e usa os pacotes daqui como dependência local (`file:` apontando para `packages/*`, após `npm run build`), sem publicar. Todos os experimentos rodam primeiro na máquina, com Anvil e a telemetria da etapa 2.
+Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só a biblioteca), e usa os pacotes daqui como dependência local (`file:` apontando para `packages/*`, após `npm run build`), sem publicar. Os experimentos rodam na máquina, com Anvil e a telemetria da etapa 2; o 4.3 acrescenta testnets públicas.
 
-### 4.1 Overhead da camada 🟡
+### 4.1 Overhead da camada ✅
 - Mesmas operações (leitura, transação, deploy) com a biblioteca e com viem e web3 v1 puros, sequenciais, no Anvil.
 - Métrica: tempo das fases do core (`validate`, `fee`, `nonce`, `normalize`) e diferença de tempo total contra o uso direto.
-- Medição de 2026-12-16 (em `../biblioteca-avaliacao/4.1-overhead`, resultados com data e hora): as fases internas (`validate`, `nonce`, `normalize`) somam menos de 0,1 ms; a diferença vem do número de chamadas ao nó. A primeira rodada achou chamadas redundantes nos adaptadores, corrigidas pela change `reduce-adapter-rpc-calls`. Por transação, antes → depois: biblioteca+viem 6 → 5 (diferença para o viem direto de +1,8 ms para +0,9 ms), biblioteca+web3 5 → 4 (−1,6 ms contra o web3 direto). Viem direto: 3; web3 direto: 7. A chamada a mais do viem vem da política de taxa (`estimateFeesPerGas` = 2 chamadas). O viem direto usa `eth_fillTransaction`, que o Anvil oferece mas muitos nós públicos não. Falta: repetir a medição e medir também com um nó sem `eth_fillTransaction`.
+- **Concluído (2026-12-16).** Protocolo, dados e resultado em `../biblioteca-avaliacao` (README e `4.1-overhead/results`): 5 rodadas por modo, cada uma num Anvil novo, e um modo sem `eth_fillTransaction` que simula nós públicos. As fases do core somam menos de 0,1 ms; a diferença vem das chamadas ao nó. Por transação: biblioteca+viem 5 chamadas, viem direto 3 no Anvil e 6 sem `eth_fillTransaction`; biblioteca+web3 4, web3 direto 7. Diferença na transação: viem +0,64 ms no Anvil e −0,57 ms sem `eth_fillTransaction`; web3 −1,26 ms e −2,17 ms. A primeira rodada achou chamadas redundantes nos adaptadores, corrigidas pela change `reduce-adapter-rpc-calls`.
 
 ### 4.2 Estudo de caso: StreamingChain-Backend
+- Código em `../StreamingChain-repositório` (pasta `backend`), trabalhado num branch local próprio, sem push, para manter o original intacto e o antes/depois como diff.
 - Adotar a biblioteca no backend legado com o adaptador web3.js v1, rodando contra Anvil no lugar do Ganache (descontinuado) usado no original.
 - Trocar para o adaptador viem sem alterar o código da aplicação.
 - Métricas: linhas de código de integração antes/depois (`cloc`), arquivos alterados na adoção e na troca.
-- **Explorar:** atualizar no próprio repositório ou em um fork local.
 
 ### 4.3 Experimento multi-rede: custo e latência
-- Primeiro local: várias instâncias Anvil simultâneas simulando redes diferentes (`chainId`, tempo de bloco e preço de gas distintos), medidas pela telemetria, com comparação por fase entre viem e web3 v1.
-- Depois, opcional: repetir em testnets públicas (ex.: Sepolia, Polygon Amoy, Arbitrum Sepolia) para validar os números em rede real.
-- **Explorar:** configuração das redes locais, número de execuções, e se as testnets entram no artigo.
+- Redes: três testnets públicas, **Sepolia**, **Arbitrum Sepolia** e **Polygon Amoy** (perfis diferentes: L1, L2 rollup e sidechain), mais **um Anvil** como referência sem latência de rede.
+- Mesmas quatro variantes do 4.1 (biblioteca+viem, biblioteca+web3, viem e web3 diretos), com a telemetria por fase.
+- Execuções, por rede, variante e sessão: 50 leituras, 20 transações e 3 deploys, com 2 de aquecimento. **3 sessões** em dias e horários diferentes (manhã, tarde e noite), para a variação de carga das redes aparecer nos dados. Resumo: mediana e p95 por sessão, e faixa entre sessões.
+- Custo estimado por sessão e rede: 92 transações e deploys de um contrato mínimo, abaixo de 0,02 ETH de teste.
+- Requer do usuário: uma carteira só de teste com saldo de faucet nas três redes, chave em variável de ambiente (nunca no repositório), e as URLs de RPC.
 
 ### 4.4 Experimento: migração por IA × troca de adaptador
-- Pedir a uma IA a migração direta web3 v1 → viem do código legado e rodar a suíte de conformidade (ou testes equivalentes) sobre o resultado, no Anvil.
-- Métrica: divergências de comportamento introduzidas (tipos, erros, revert), tempo e esforço de revisão.
-- **Explorar:** quais modelos, prompts, número de repetições e como tornar o protocolo reprodutível.
+- Entrada: a camada de integração web3 v1 do StreamingChain-Backend (a mesma do 4.2), congelada num commit.
+- Tarefa pedida à IA: migrar de web3 v1 para viem, com um prompt fixo versionado na pasta de avaliação, sem a biblioteca no contexto.
+- Modelos: **Claude Opus 5.5**, **Claude Sonnet 5.5** e **Claude Haiku 5.5**, pela API, com parâmetros padrão e a versão de cada modelo registrada. **5 repetições** por modelo (15 migrações).
+- Avaliação automática de cada migração: testes de comportamento no Anvil, derivados dos casos da suíte de conformidade (tipos de retorno, endereço com checksum, recibo, revert com e sem motivo, nonce concorrente). Métricas: casos que divergem do original e categoria da divergência, tamanho do diff e se o código compila.
+- Esforço de revisão: número de correções manuais até todos os casos passarem, registradas como commits separados.
+- Comparação: a troca pela biblioteca, medida no 4.2, é uma linha por rede (o adaptador).
+- Requer do usuário: uma chave da API da Anthropic.
 
 ### 4.5 Comparação com bibliotecas existentes
 - Mesmo conjunto de operações escrito com web3.js, ethers, viem e a biblioteca; comparar código necessário.
 - Levantamento de trabalhos relacionados, incluindo se já existe geração de API REST a partir da ABI.
+- Roteiro único, escrito quatro vezes: (1) deploy do contrato; (2) leitura de um valor; (3) transação com espera do recibo; (4) tratamento de revert com mensagem; (5) a mesma leitura em duas redes ao mesmo tempo; (6) resultado serializado em JSON.
+- Métricas: linhas de código (`cloc`) e conceitos que o programador precisa conhecer (provider, signer, ABI, conversão de bigint, nonce, espera de recibo…), contados com uma lista fixa definida antes de escrever as versões.
+- Cada versão roda no Anvil e produz o mesmo JSON, para garantir que as quatro fazem a mesma coisa.
 
-**Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas/gráficos prontos para o artigo, todos reproduzíveis com um comando local.
+**Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas prontas para o artigo (sem gráficos), todos reproduzíveis com um comando. O 4.3 depende de testnets públicas; os demais rodam só na máquina.
 
 ---
 
@@ -136,6 +145,4 @@ Sem ordem definida; cada item vira exploração + change e é validado localment
 
 | Decisão | Bloqueia |
 |---|---|
-| Configuração das redes locais e se testnets entram no artigo | etapa 4.3 |
-| Protocolo do experimento com IA | etapa 4.4 |
-| Nome da biblioteca, escopo npm e licença | etapa 6 |
+| Nome da biblioteca, escopo npm e licença (decidir ao chegar na etapa) | etapa 6 |
