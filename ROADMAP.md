@@ -16,7 +16,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
-| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 concluído |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 e 4.2 concluídos, 4.5 medido |
 | 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
 | 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
@@ -81,11 +81,12 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Métrica: tempo das fases do core (`validate`, `fee`, `nonce`, `normalize`) e diferença de tempo total contra o uso direto.
 - **Concluído (2026-12-16).** Protocolo, dados e resultado em `../biblioteca-avaliacao` (README e `4.1-overhead/results`): 5 rodadas por modo, cada uma num Anvil novo, e um modo sem `eth_fillTransaction` que simula nós públicos. As fases do core somam menos de 0,1 ms; a diferença vem das chamadas ao nó. Por transação: biblioteca+viem 5 chamadas, viem direto 3 no Anvil e 6 sem `eth_fillTransaction`; biblioteca+web3 4, web3 direto 7. Diferença na transação: viem +0,64 ms no Anvil e −0,57 ms sem `eth_fillTransaction`; web3 −1,26 ms e −2,17 ms. A primeira rodada achou chamadas redundantes nos adaptadores, corrigidas pela change `reduce-adapter-rpc-calls`.
 
-### 4.2 Estudo de caso: StreamingChain-Backend
+### 4.2 Estudo de caso: StreamingChain-Backend ✅
 - Código em `../StreamingChain-repositório` (pasta `backend`), trabalhado num branch local próprio, sem push, para manter o original intacto e o antes/depois como diff.
 - Adotar a biblioteca no backend legado com o adaptador web3.js v1, rodando contra Anvil no lugar do Ganache (descontinuado) usado no original.
 - Trocar para o adaptador viem sem alterar o código da aplicação.
 - Métricas: linhas de código de integração antes/depois (`cloc`), arquivos alterados na adoção e na troca.
+- Concluído (2026-12-16, `../biblioteca-avaliacao/4.2-estudo-caso`): valores de negócio idênticos antes/depois e entre web3 e viem; a adoção corrigiu dois bugs do original (gas do deploy e motivo do revert perdido). Integração 325 → 297 linhas, 5 arquivos na adoção; troca de adaptador em 6 linhas de 2 arquivos, controller intacto. A adoção revelou a falta de suporte a CommonJS, corrigida em `support-commonjs-consumers`.
 
 ### 4.3 Experimento multi-rede: custo e latência
 - Redes: três testnets públicas, **Sepolia**, **Arbitrum Sepolia** e **Polygon Amoy** (perfis diferentes: L1, L2 rollup e sidechain), mais **um Anvil** como referência sem latência de rede.
@@ -103,12 +104,13 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Comparação: a troca pela biblioteca, medida no 4.2, é uma linha por rede (o adaptador).
 - Requer do usuário: uma chave da API da Anthropic.
 
-### 4.5 Comparação com bibliotecas existentes
+### 4.5 Comparação com bibliotecas existentes 🟡
 - Mesmo conjunto de operações escrito com web3.js, ethers, viem e a biblioteca; comparar código necessário.
 - Levantamento de trabalhos relacionados, incluindo se já existe geração de API REST a partir da ABI.
 - Roteiro único, escrito quatro vezes: (1) deploy do contrato; (2) leitura de um valor; (3) transação com espera do recibo; (4) tratamento de revert com mensagem; (5) a mesma leitura em duas redes ao mesmo tempo; (6) resultado serializado em JSON.
 - Métricas: linhas de código (`cloc`) e conceitos que o programador precisa conhecer (provider, signer, ABI, conversão de bigint, nonce, espera de recibo…), contados com uma lista fixa definida antes de escrever as versões.
 - Cada versão roda no Anvil e produz o mesmo JSON, para garantir que as quatro fazem a mesma coisa.
+- Roteiro implementado e medido (2026-12-16, `../biblioteca-avaliacao/4.5-comparacao`): linhas/conceitos — web3 25/11, ethers 24/10, viem 33/11, biblioteca 23/9. Diferença pequena neste roteiro. Falta o levantamento de trabalhos relacionados.
 
 **Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas prontas para o artigo (sem gráficos), todos reproduzíveis com um comando. O 4.3 depende de testnets públicas; os demais rodam só na máquina.
 
