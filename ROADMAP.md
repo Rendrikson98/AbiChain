@@ -16,7 +16,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
-| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | ⚪ próxima |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 com primeira medição |
 | 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
 | 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
@@ -72,13 +72,14 @@ Gerar, a partir da ABI, endpoints HTTP como handler agnóstico (Web `Request` �
 
 ---
 
-## 4. Avaliação para o artigo (local) ⚪
+## 4. Avaliação para o artigo (local) 🟡
 
-Fica fora da biblioteca (pasta ou repositório próprio, a decidir) e usa os pacotes do workspace como dependência local, sem publicar. Todos os experimentos rodam primeiro na máquina, com Anvil e a telemetria da etapa 2.
+Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só a biblioteca), e usa os pacotes daqui como dependência local (`file:` apontando para `packages/*`, após `npm run build`), sem publicar. Todos os experimentos rodam primeiro na máquina, com Anvil e a telemetria da etapa 2.
 
-### 4.1 Overhead da camada
+### 4.1 Overhead da camada 🟡
 - Mesmas operações (leitura, transação, deploy) com a biblioteca e com viem e web3 v1 puros, sequenciais, no Anvil.
 - Métrica: tempo das fases do core (`validate`, `fee`, `nonce`, `normalize`) e diferença de tempo total contra o uso direto.
+- Medição de 2026-12-16 (em `../biblioteca-avaliacao/4.1-overhead`, resultados com data e hora): as fases internas (`validate`, `nonce`, `normalize`) somam menos de 0,1 ms; a diferença vem do número de chamadas ao nó. A primeira rodada achou chamadas redundantes nos adaptadores, corrigidas pela change `reduce-adapter-rpc-calls`. Por transação, antes → depois: biblioteca+viem 6 → 5 (diferença para o viem direto de +1,8 ms para +0,9 ms), biblioteca+web3 5 → 4 (−1,6 ms contra o web3 direto). Viem direto: 3; web3 direto: 7. A chamada a mais do viem vem da política de taxa (`estimateFeesPerGas` = 2 chamadas). O viem direto usa `eth_fillTransaction`, que o Anvil oferece mas muitos nós públicos não. Falta: repetir a medição e medir também com um nó sem `eth_fillTransaction`.
 
 ### 4.2 Estudo de caso: StreamingChain-Backend
 - Adotar a biblioteca no backend legado com o adaptador web3.js v1, rodando contra Anvil no lugar do Ganache (descontinuado) usado no original.
@@ -135,7 +136,6 @@ Sem ordem definida; cada item vira exploração + change e é validado localment
 
 | Decisão | Bloqueia |
 |---|---|
-| Local do código de avaliação (pasta ou repositório) | etapa 4 |
 | Configuração das redes locais e se testnets entram no artigo | etapa 4.3 |
 | Protocolo do experimento com IA | etapa 4.4 |
 | Nome da biblioteca, escopo npm e licença | etapa 6 |
