@@ -41,6 +41,6 @@ Depois que nenhuma rede usar mais o adaptador web3, remova `web3` e `@abichain/a
 
 - Testado com `web3@1.10.4` no Node 22, 24 e 26 (LTS atual), com a suíte de conformidade completa; nenhuma incompatibilidade encontrada.
 - web3 v1 com carteira local não estima gas sozinho; o core sempre envia o limite resolvido.
-- Transações são assinadas com `web3.eth.accounts.signTransaction` e enviadas com `eth_sendRawTransaction` pelo provider do web3, sem `sendTransaction`: o `PromiEvent` dele mantém um laço de confirmação próprio, e a espera do recibo é feita pelo core.
+- Transações são assinadas com `web3.eth.accounts.signTransaction` e enviadas com `eth_sendRawTransaction` pelo provider do web3, sem `sendTransaction`: o `PromiEvent` dele mantém um laço de confirmação próprio, e a espera do recibo é feita pelo core. O `chainId` é consultado uma vez, na primeira transação ou deploy, e passado à assinatura, que assim não consulta o nó.
 - Sugestão de preço segue o padrão do próprio web3 v1: prioridade 2,5 gwei e `maxFee = 2 × baseFee + prioridade` (ou `gasPrice` em redes sem EIP-1559).
 - A árvore de dependências do web3 v1 tem vulnerabilidades conhecidas sem correção (`request`, `swarm-js`, `tar`…), mais um motivo para migrar para o adaptador viem.

@@ -2,6 +2,7 @@ import { ChainError, createChain, REVERT_WITHOUT_REASON, type ChainAdapter, type
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ANVIL_KEYS, rpcCall, startAnvil, type Anvil } from './anvil.js';
 import { loadConformanceArtifact } from './artifact.js';
+import { startRpcCounter } from './rpc-counter.js';
 import { ADDR_A, EXPECTED_ECHO, EXPECTED_ITEM, EXPECTED_READS, RECEIPT_KEYS } from './expected.js';
 
 export type AdapterFactory = (opts: { rpc: string; privateKey?: Hex }) => ChainAdapter;
@@ -136,6 +137,32 @@ export function runConformance(name: string, factory: AdapterFactory) {
       test('revert na estimativa', async () => {
         await rejects(tc.on('local').failWithReason());
         expect(last()).toMatchObject({ status: 'error', errorKind: 'revert', failedPhase: 'estimate' });
+      });
+    });
+
+    describe('chamadas ao nó', () => {
+      // Conta 3 atrás de um proxy que conta os métodos JSON-RPC: o envio já preparado pelo core não repete consultas.
+      const REDUNDANT = ['eth_sendRawTransaction', 'eth_chainId', 'eth_fillTransaction', 'eth_getTransactionCount'];
+      const pick = (m: Map<string, number>) => Object.fromEntries(REDUNDANT.map((k) => [k, m.get(k) ?? 0]));
+      let proxy: Awaited<ReturnType<typeof startRpcCounter>>;
+      beforeAll(async () => { proxy = await startRpcCounter(anvil.rpc); });
+      afterAll(async () => { await proxy?.stop(); });
+
+      test('transação e deploy com um envio e chainId consultado uma vez', async () => {
+        const counted = createChain({
+          networks: { local: { adapter: factory({ rpc: proxy.url('n'), privateKey: ANVIL_KEYS[3] }), receiptPollingMs: 20 } },
+        });
+        const nc = counted.contract(abi, { local: address }).on('local') as any;
+        await nc.increment(); // aquecimento: nonce inicial e chainId
+        expect(proxy.take('n').get('eth_chainId') ?? 0).toBe(1);
+
+        await nc.increment();
+        const write = proxy.take('n');
+        await counted.deploy({ abi, bytecode, args: [1n] }, 'local');
+        const deploy = proxy.take('n');
+        const expected = { eth_sendRawTransaction: 1, eth_chainId: 0, eth_fillTransaction: 0, eth_getTransactionCount: 0 };
+        expect(pick(write)).toEqual(expected);
+        expect(pick(deploy)).toEqual(expected);
       });
     });
 

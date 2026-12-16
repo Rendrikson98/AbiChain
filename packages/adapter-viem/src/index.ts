@@ -1,7 +1,8 @@
 import type { ChainAdapter, ChainErrorParts, EstimateRequest, Fee, Hex } from '@abichain/core';
 import { REVERT_WITHOUT_REASON, classifyMessage } from '@abichain/core';
 import {
-  BaseError, ContractFunctionRevertedError, TransactionReceiptNotFoundError, createPublicClient, createWalletClient, encodeDeployData, http, type Abi,
+  BaseError, ContractFunctionRevertedError, TransactionReceiptNotFoundError, createPublicClient, encodeDeployData, encodeFunctionData,
+  getContractError, http, numberToHex, type Abi,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
@@ -14,16 +15,36 @@ export interface ViemAdapterOptions {
 const feeFields = (fee: Fee) =>
   'gasPrice' in fee ? { gasPrice: fee.gasPrice } : { maxFeePerGas: fee.maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas };
 
-/** Adaptador viem v2: usa readContract/writeContract/deployContract/getTransactionReceipt e devolve dados brutos ao core. */
+/**
+ * Adaptador viem v2: lê com readContract, estima com eth_estimateGas, assina com a conta local e envia o bruto.
+ * Gas, taxa e nonce vêm do core; o envio não refaz o preparo da transação (design R2 de reduce-adapter-rpc-calls).
+ */
 export function viemAdapter({ rpc, privateKey }: ViemAdapterOptions): ChainAdapter {
   const transport = http(rpc);
   const pub = createPublicClient({ transport });
   const account = privateKey ? privateKeyToAccount(privateKey) : undefined;
-  const wallet = account ? createWalletClient({ account, transport }) : undefined;
-  const needWallet = () => {
-    if (!wallet || !account) throw new Error('viemAdapter: rede sem chave privada');
-    return { wallet, account };
+  const needAccount = () => {
+    if (!account) throw new Error('viemAdapter: rede sem chave privada');
+    return account;
   };
+
+  /** chainId consultado uma vez por adaptador; uma falha limpa o cache para a próxima operação tentar de novo. */
+  let chainIdP: Promise<number> | undefined;
+  const chainId = () => (chainIdP ??= pub.getChainId().catch((e) => { chainIdP = undefined; throw e; }));
+
+  async function send(tx: { to?: Hex; data: Hex; value?: bigint; gas: bigint; fee: Fee; nonce: number }): Promise<Hex> {
+    const signer = needAccount();
+    const { fee, ...rest } = tx;
+    const serializedTransaction = await signer.signTransaction({
+      ...rest, ...feeFields(fee), chainId: await chainId(), type: 'gasPrice' in fee ? 'legacy' : 'eip1559',
+    } as any);
+    return pub.sendRawTransaction({ serializedTransaction });
+  }
+
+  const callData = (abi: readonly unknown[], functionName: string, args: unknown[]) =>
+    encodeFunctionData({ abi: abi as Abi, functionName, args } as any);
+  const deployData = (abi: readonly unknown[], bytecode: Hex, args: unknown[]) =>
+    encodeDeployData({ abi: abi as Abi, bytecode, args } as any);
 
   return {
     name: 'viem',
@@ -31,14 +52,10 @@ export function viemAdapter({ rpc, privateKey }: ViemAdapterOptions): ChainAdapt
       pub.readContract({ abi: abi as Abi, address, functionName, args, account: from }),
 
     submitWrite: ({ abi, address, functionName, args, value, gas, fee, nonce }) =>
-      needWallet().wallet.writeContract({
-        abi: abi as Abi, address, functionName, args, value, gas, nonce, chain: null, ...feeFields(fee),
-      } as any),
+      send({ to: address, data: callData(abi, functionName, args), value, gas, fee, nonce }),
 
     submitDeploy: ({ abi, bytecode, args, value, gas, fee, nonce }) =>
-      needWallet().wallet.deployContract({
-        abi: abi as Abi, bytecode, args, value, gas, nonce, chain: null, ...feeFields(fee),
-      } as any),
+      send({ data: deployData(abi, bytecode, args), value, gas, fee, nonce }),
 
     async getReceipt(hash) {
       try {
@@ -49,15 +66,19 @@ export function viemAdapter({ rpc, privateKey }: ViemAdapterOptions): ChainAdapt
       }
     },
 
-    estimateGas(req: EstimateRequest) {
-      const { account } = needWallet();
-      if (req.type === 'write') {
-        return pub.estimateContractGas({
-          abi: req.abi as Abi, address: req.address, functionName: req.functionName, args: req.args, value: req.value, account,
-        } as any);
+    async estimateGas(req: EstimateRequest) {
+      const from = needAccount().address;
+      const write = req.type === 'write';
+      const data = write ? callData(req.abi, req.functionName, req.args) : deployData(req.abi, req.bytecode, req.args);
+      const value = req.value != null ? numberToHex(req.value) : undefined;
+      try {
+        // Chamada direta: estimateContractGas passa pelo preparo do viem (eth_fillTransaction ou chainId/nonce/bloco).
+        return BigInt(await pub.request({ method: 'eth_estimateGas', params: [{ from, to: write ? req.address : undefined, data, value }] } as any));
+      } catch (e) {
+        // Recria a cadeia com ContractFunctionRevertedError para o motivo do revert ser decodificado pela ABI.
+        if (write && e instanceof BaseError) throw getContractError(e, { abi: req.abi as Abi, address: req.address, functionName: req.functionName, args: req.args });
+        throw e;
       }
-      const data = encodeDeployData({ abi: req.abi as Abi, bytecode: req.bytecode, args: req.args } as any);
-      return pub.estimateGas({ account, data, value: req.value });
     },
 
     async suggestFee(): Promise<Fee> {
@@ -69,7 +90,7 @@ export function viemAdapter({ rpc, privateKey }: ViemAdapterOptions): ChainAdapt
       }
     },
 
-    getPendingNonce: () => pub.getTransactionCount({ address: needWallet().account.address, blockTag: 'pending' }),
+    getPendingNonce: () => pub.getTransactionCount({ address: needAccount().address, blockTag: 'pending' }),
 
     account: () => account?.address,
 

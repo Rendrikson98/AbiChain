@@ -29,4 +29,6 @@ export async function quickstart(rpc: string, privateKey: Hex, abi: readonly unk
 }
 ```
 
-O adaptador usa `readContract`, `writeContract`, `deployContract`, `getTransactionReceipt` e `estimateFeesPerGas` (com fallback para `gasPrice` em redes sem EIP-1559). Gas, nonce, teto de custo e normalização ficam no core, por isso o comportamento é idêntico ao do adaptador web3 (verificado pela suíte de conformidade em `packages/conformance`).
+O adaptador lê com `readContract`, estima o gas com `eth_estimateGas`, sugere a taxa com `estimateFeesPerGas` (com fallback para `gasPrice` em redes sem EIP-1559) e consulta o recibo com `getTransactionReceipt`. Gas, nonce, teto de custo e normalização ficam no core, por isso o comportamento é idêntico ao do adaptador web3 (verificado pela suíte de conformidade em `packages/conformance`).
+
+O envio assina a transação com a conta local e a manda pronta com `eth_sendRawTransaction`, sem `writeContract`/`deployContract`: com gas, taxa e nonce já definidos pelo core, o preparo do viem só refaria consultas ao nó (`eth_fillTransaction`, ou `chainId`, nonce e bloco em nós sem esse método). O `chainId` é consultado uma vez, na primeira transação ou deploy, e guardado.

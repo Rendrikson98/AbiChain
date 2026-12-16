@@ -47,10 +47,16 @@ export function web3Adapter({ rpc, privateKey }: Web3AdapterOptions): ChainAdapt
    * mantém um laço de confirmação próprio consultando o nó em segundo plano (design T2).
    */
   async function send(tx: Record<string, unknown>): Promise<Hex> {
-    const signed = await web3.eth.accounts.signTransaction(tx as any, privateKey!);
+    // Com chainId, nonce, gas e taxa presentes, signTransaction não consulta o nó.
+    const signed = await web3.eth.accounts.signTransaction({ ...tx, chainId: await chainId() } as any, privateKey!);
     const hash = await rpcCall<string>('eth_sendRawTransaction', [signed.rawTransaction]);
     return hash.toLowerCase() as Hex;
   }
+
+  /** chainId consultado uma vez por adaptador; uma falha limpa o cache para a próxima operação tentar de novo. */
+  let chainIdP: Promise<number> | undefined;
+  const chainId = () =>
+    (chainIdP ??= rpcCall<string>('eth_chainId', []).then(Number).catch((e) => { chainIdP = undefined; throw e; }));
 
   /** JSON-RPC pelo provider do próprio web3; erro do nó vira Error com a mensagem do nó. */
   function rpcCall<T>(method: string, params: unknown[]): Promise<T> {
