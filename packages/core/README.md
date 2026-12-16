@@ -4,6 +4,15 @@ Núcleo da biblioteca: gera o acesso às funções de um contrato a partir da AB
 
 > Nome de trabalho. Nome definitivo, escopo npm e licença ainda em aberto (ver `ROADMAP.md`).
 
+## Requisitos
+
+Node 22.12 ou superior (campo `engines` de cada pacote). Os pacotes são ESM e também carregam em projetos CommonJS, com `require`, que recebe o mesmo módulo do `import` (a mesma classe `ChainError`):
+
+```js
+const { createChain } = require("@abichain/core");
+const { web3Adapter } = require("@abichain/adapter-web3");
+```
+
 ## Exemplo
 
 ```ts
