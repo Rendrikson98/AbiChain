@@ -95,14 +95,14 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Custo estimado por sessão e rede: 92 transações e deploys de um contrato mínimo, abaixo de 0,02 ETH de teste.
 - Requer do usuário: uma carteira só de teste com saldo de faucet nas três redes, chave em variável de ambiente (nunca no repositório), e as URLs de RPC.
 
-### 4.4 Experimento: migração por IA × troca de adaptador
-- Entrada: a camada de integração web3 v1 do StreamingChain-Backend (a mesma do 4.2), congelada num commit.
-- Tarefa pedida à IA: migrar de web3 v1 para viem, com um prompt fixo versionado na pasta de avaliação, sem a biblioteca no contexto.
-- Modelos: **Claude Opus 5.5**, **Claude Sonnet 5.5** e **Claude Haiku 5.5**, pela API, com parâmetros padrão e a versão de cada modelo registrada. **5 repetições** por modelo (15 migrações).
-- Avaliação automática de cada migração: testes de comportamento no Anvil, derivados dos casos da suíte de conformidade (tipos de retorno, endereço com checksum, recibo, revert com e sem motivo, nonce concorrente). Métricas: casos que divergem do original e categoria da divergência, tamanho do diff e se o código compila.
-- Esforço de revisão: número de correções manuais até todos os casos passarem, registradas como commits separados.
-- Comparação: a troca pela biblioteca, medida no 4.2, é uma linha por rede (o adaptador).
-- Requer do usuário: uma chave da API da Anthropic.
+### 4.4 Experimento: migração por agente de IA × troca de adaptador 🟡
+- Entrada: a camada de integração web3 v1 do StreamingChain-Backend (a mesma do 4.2), congelada no commit `48d1809` e copiada por script para uma pasta isolada por execução.
+- Tarefa pedida ao agente: migrar de web3 v1 para viem, com um prompt fixo versionado na pasta de avaliação, sem a biblioteca no contexto. O agente edita os arquivos, mas não instala pacotes nem executa código.
+- Execução: **subagentes do Claude Code**, cada um com contexto novo e restrito à pasta da execução, nos modelos **Opus**, **Sonnet** e **Haiku** (versão registrada pelo próprio agente). **5 repetições** por modelo (15 migrações). Sem chave de API: o cenário é o de um desenvolvedor usando um agente de código. Em troca, temperatura e demais parâmetros não são controlados (limitação a declarar).
+- Avaliação automática de cada migração, escrita e validada no código original **antes** das execuções: typecheck com o `tsconfig` do backend e casos de comportamento no Anvil — tipos de retorno, endereço com checksum gravado no banco, recibo e gas registrado, revert com motivo, transações concorrentes (nonce) e parâmetros de gas das transações (preço, limite, valor). O oráculo é o comportamento pretendido do original; os dois bugs do original encontrados no 4.2 são registrados à parte. Métricas: casos que divergem e categoria da divergência, tamanho do diff e se o código compila.
+- Esforço de revisão: número de correções manuais até todos os casos passarem.
+- Comparação: a troca pela biblioteca, medida no 4.2: 6 linhas em 2 arquivos (import, 3 adaptadores e 2 dependências), controller intacto.
+- Executado (2026-12-16, `../biblioteca-avaliacao/4.4-migracao-ia`): sem regressão em relação ao original — Opus 4/5, Sonnet 1/5, Haiku 0/5 (uma Haiku nem carrega). Nenhuma migração recupera o motivo do revert nem resolve a concorrência. A adoção da biblioteca tem mais regressões de formato (bigint, recibo normalizado) que as boas migrações, corrige gas do deploy e revert, e falha na concorrência por falta de gas (estimativa sobre o mesmo estado, reportada como revert sem motivo). Os achados da biblioteca foram corrigidos em `handle-out-of-gas-and-fixed-gas-limit` (`out-of-gas` e limite fixo por rede); a adoção corrigida compila, passa nos três casos em que o original falha e diverge só no formato normalizado, igual em viem e web3. Falta: correções manuais até passar.
 
 ### 4.5 Comparação com bibliotecas existentes 🟡
 - Mesmo conjunto de operações escrito com web3.js, ethers, viem e a biblioteca; comparar código necessário.
