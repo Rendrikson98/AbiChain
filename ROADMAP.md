@@ -16,7 +16,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
-| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 e 4.2 concluídos, 4.5 medido |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1, 4.2 e 4.4 concluídos, 4.5 medido |
 | 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
 | 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
@@ -95,14 +95,14 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Custo estimado por sessão e rede: 92 transações e deploys de um contrato mínimo, abaixo de 0,02 ETH de teste.
 - Requer do usuário: uma carteira só de teste com saldo de faucet nas três redes, chave em variável de ambiente (nunca no repositório), e as URLs de RPC.
 
-### 4.4 Experimento: migração por agente de IA × troca de adaptador 🟡
+### 4.4 Experimento: migração por agente de IA × troca de adaptador ✅
 - Entrada: a camada de integração web3 v1 do StreamingChain-Backend (a mesma do 4.2), congelada no commit `48d1809` e copiada por script para uma pasta isolada por execução.
 - Tarefa pedida ao agente: migrar de web3 v1 para viem, com um prompt fixo versionado na pasta de avaliação, sem a biblioteca no contexto. O agente edita os arquivos, mas não instala pacotes nem executa código.
 - Execução: **subagentes do Claude Code**, cada um com contexto novo e restrito à pasta da execução, nos modelos **Opus**, **Sonnet** e **Haiku** (versão registrada pelo próprio agente). **5 repetições** por modelo (15 migrações). Sem chave de API: o cenário é o de um desenvolvedor usando um agente de código. Em troca, temperatura e demais parâmetros não são controlados (limitação a declarar).
 - Avaliação automática de cada migração, escrita e validada no código original **antes** das execuções: typecheck com o `tsconfig` do backend e casos de comportamento no Anvil — tipos de retorno, endereço com checksum gravado no banco, recibo e gas registrado, revert com motivo, transações concorrentes (nonce) e parâmetros de gas das transações (preço, limite, valor). O oráculo é o comportamento pretendido do original; os dois bugs do original encontrados no 4.2 são registrados à parte. Métricas: casos que divergem e categoria da divergência, tamanho do diff e se o código compila.
 - Esforço de revisão: número de correções manuais até todos os casos passarem.
 - Comparação: a troca pela biblioteca, medida no 4.2: 6 linhas em 2 arquivos (import, 3 adaptadores e 2 dependências), controller intacto.
-- Executado (2026-12-16, `../biblioteca-avaliacao/4.4-migracao-ia`): sem regressão em relação ao original — Opus 4/5, Sonnet 1/5, Haiku 0/5 (uma Haiku nem carrega). Nenhuma migração recupera o motivo do revert nem resolve a concorrência. A adoção da biblioteca tem mais regressões de formato (bigint, recibo normalizado) que as boas migrações, corrige gas do deploy e revert, e falha na concorrência por falta de gas (estimativa sobre o mesmo estado, reportada como revert sem motivo). Os achados da biblioteca foram corrigidos em `handle-out-of-gas-and-fixed-gas-limit` (`out-of-gas` e limite fixo por rede); a adoção corrigida compila, passa nos três casos em que o original falha e diverge só no formato normalizado, igual em viem e web3. Falta: correções manuais até passar.
+- Executado (2026-12-16, `../biblioteca-avaliacao/4.4-migracao-ia`): sem regressão em relação ao original — Opus 4/5, Sonnet 1/5, Haiku 0/5 (uma Haiku nem carrega). Nenhuma migração recupera o motivo do revert nem resolve a concorrência. A adoção da biblioteca tem mais regressões de formato (bigint, recibo normalizado) que as boas migrações, corrige gas do deploy e revert, e falha na concorrência por falta de gas (estimativa sobre o mesmo estado, reportada como revert sem motivo). Os achados da biblioteca foram corrigidos em `handle-out-of-gas-and-fixed-gas-limit` (`out-of-gas` e limite fixo por rede); a adoção corrigida compila, passa nos três casos em que o original falha e diverge só no formato normalizado, igual em viem e web3. Correções manuais até passar: as 11 migrações com regressão ou erro de compilação igualam o original com +1 a +7 linhas (mediana 3, total +38 −28); os defeitos mais comuns, endereço sem checksum e recibo fora do formato esperado (8 de 15 cada), são o que a biblioteca normaliza por padrão, e nenhuma correção toca nas três falhas do original.
 
 ### 4.5 Comparação com bibliotecas existentes 🟡
 - Mesmo conjunto de operações escrito com web3.js, ethers, viem e a biblioteca; comparar código necessário.
