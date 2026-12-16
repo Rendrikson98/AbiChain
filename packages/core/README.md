@@ -73,11 +73,12 @@ export async function multichain(rpcA: string, rpcB: string, privateKey: Hex, ab
 
 ### `createChain({ networks })`
 
-Cada rede: `{ adapter, gas?, timeoutMs? }`.
+Cada rede: `{ adapter, gas?, timeoutMs?, receiptPollingMs? }`.
 
 - `adapter`: criado com RPC e, opcionalmente, chave privada. Sem chave a rede é somente leitura.
 - `gas`: padrões da rede — `gasMargin`, `maxFeePerGas` + `maxPriorityFeePerGas` (EIP-1559) **ou** `gasPrice` (legado), `maxCostWei`. Misturar os dois modelos de preço é erro `config` na criação.
-- `timeoutMs`: espera máxima pela inclusão em bloco (padrão 120 000).
+- `timeoutMs`: espera máxima pela inclusão em bloco, contada do envio (padrão 120 000). Ao estourar, o core para de consultar o nó e lança `timeout`.
+- `receiptPollingMs`: intervalo entre consultas ao recibo (padrão 1 000). A espera é feita pelo core, então é idêntica para qualquer adaptador; em nó local, valores como 50 evitam esperas inúteis.
 
 ### `chain.contract(abi, { rede: endereço }, { name? })`
 
@@ -130,3 +131,55 @@ Todo erro é um `ChainError` com `network`, `contract`, `fn`, `kind`, `reason` e
 Transações concorrentes da mesma conta na mesma rede recebem nonces consecutivos. Após falha antes do envio ou `nonce too low`, a sequência é ressincronizada com o nó.
 
 **Limite:** a sequência fica em memória do processo. Vários processos usando a mesma conta podem colidir.
+
+## Telemetria
+
+`createChain({ networks, onTelemetry })` recebe **um evento por operação** (leitura, transação ou deploy; em `all()` e deploy em várias redes, um por rede), emitido ao terminar, com sucesso ou erro. Sem `onTelemetry`, nada é medido.
+
+| Campo | Conteúdo |
+|---|---|
+| `network`, `adapter`, `contract`, `fn`, `op` | identificação (`op`: `read`, `write`, `deploy`; `fn`: assinatura resolvida ou `constructor`) |
+| `status`, `errorKind`, `failedPhase` | `ok` ou `error`; em erro, o `kind` e a fase em que falhou |
+| `phases` | ms por fase executada. Leitura: `validate`, `call`, `normalize`. Transação/deploy: `validate`, `estimate` (omitida com `gas` explícito), `fee`, `nonce`, `submit`, `receipt`, `normalize` |
+| `totalMs` | duração total |
+| `hash`, `gasEstimate`, `gasLimit`, `gasUsed`, `effectiveGasPrice`, `costWei`, `receiptPolls` | transação/deploy, quando disponíveis |
+
+O callback é chamado sem `await` e erros lançados nele são descartados: a telemetria nunca altera nem atrasa a operação. Revert minerado vem com `failedPhase: 'receipt'` e mantém `gasUsed` e custo. Os tempos são de parede (`performance.now()`): operações concorrentes no mesmo processo se influenciam; para medir o overhead da camada, rode operações sequenciais.
+
+```ts
+// examples/telemetry.ts
+import { createChain, type Hex, type TelemetryEvent } from '@abichain/core';
+import { viemAdapter } from '@abichain/adapter-viem';
+
+const COLUMNS = ['network', 'adapter', 'fn', 'op', 'status', 'errorKind', 'failedPhase', 'totalMs', 'gasEstimate', 'gasLimit', 'gasUsed', 'costWei', 'receiptPolls'] as const;
+const PHASES = ['validate', 'call', 'estimate', 'fee', 'nonce', 'submit', 'receipt', 'normalize'] as const;
+
+export async function telemetry(rpc: string, privateKey: Hex, abi: readonly unknown[], bytecode: Hex) {
+  // Uma linha de CSV por operação; a biblioteca só emite, gravar é com a aplicação.
+  const rows = [[...COLUMNS, ...PHASES].join(',')];
+  const onTelemetry = (e: TelemetryEvent) => {
+    rows.push([...COLUMNS.map((k) => e[k] ?? ''), ...PHASES.map((p) => e.phases[p] ?? '')].join(','));
+  };
+
+  const chain = createChain({
+    networks: { local: { adapter: viemAdapter({ rpc, privateKey }), receiptPollingMs: 50 } },
+    onTelemetry,
+  });
+  const { address } = await chain.deploy({ abi, bytecode, args: [5n] }, 'local');
+  const contract = chain.contract(abi, { local: address });
+  await contract.on('local').counter();
+  await contract.on('local').increment();
+  return rows.join('\n');
+}
+```
+
+## Escrevendo um adaptador
+
+Um adaptador implementa `ChainAdapter` e devolve dados **brutos** da sua biblioteca; normalização, gas, nonce, espera de confirmação e erros ficam no core.
+
+- `name`: nome da biblioteca (aparece na telemetria).
+- `read`, `estimateGas`, `suggestFee`, `getPendingNonce`, `account`, `toChainError`.
+- `submitWrite` / `submitDeploy`: assinam e enviam, devolvendo o hash **sem esperar** a inclusão em bloco.
+- `getReceipt(hash)`: **uma** consulta; `null` se ainda não minerada. Revert minerado vem como recibo, não como erro.
+
+Valide um adaptador novo com a suíte de conformidade (`runConformance` em `packages/conformance`).

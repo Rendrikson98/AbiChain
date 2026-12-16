@@ -1,10 +1,11 @@
 // Grupo 8: duas redes Anvil simultâneas, uma por adaptador, e troca de adaptador sem mudar a aplicação.
-import { createChain } from '@abichain/core';
+import { createChain, type TelemetryEvent } from '@abichain/core';
 import { viemAdapter } from '@abichain/adapter-viem';
 import { web3Adapter } from '@abichain/adapter-web3';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { multichain } from '../../../examples/multichain.js';
 import { quickstart } from '../../../examples/quickstart.js';
+import { telemetry } from '../../../examples/telemetry.js';
 import { app, withViem, withWeb3 } from '../../../examples/web3-to-viem.js';
 import { ANVIL_KEYS, startAnvil, type Anvil } from '../src/anvil.js';
 import { loadConformanceArtifact } from '../src/artifact.js';
@@ -55,6 +56,32 @@ describe('8.1 duas redes simultâneas, uma por adaptador', () => {
   });
 });
 
+describe('telemetria entre adaptadores', () => {
+  test('mesmos campos e mesmos valores de gas; só durações diferem', async () => {
+    const events: TelemetryEvent[] = [];
+    const chain = createChain({
+      networks: {
+        legacy: { adapter: web3Adapter({ rpc: a.rpc, privateKey: ANVIL_KEYS[3] }), gas: PRICE, receiptPollingMs: 20 },
+        modern: { adapter: viemAdapter({ rpc: b.rpc, privateKey: ANVIL_KEYS[3] }), gas: PRICE, receiptPollingMs: 20 },
+      },
+      onTelemetry: (e) => { events.push(e); },
+    });
+    const d: any = await chain.deploy({ abi, bytecode, args: [5n] }, ['legacy', 'modern']);
+    const c: any = chain.contract(abi, { legacy: d.legacy.value.address, modern: d.modern.value.address });
+    await c.all().getItems();
+    await c.all().increment();
+    await c.all().failWithReason();
+    // Só durações, consultas, hash e identificação da rede/adaptador podem variar.
+    const comparable = (net: string) => events.filter((e) => e.network === net).map((e) => {
+      const { phases, totalMs, receiptPolls, hash, network, adapter, ...rest } = e;
+      return { ...rest, phases: Object.keys(phases).sort() };
+    });
+    expect(comparable('legacy')).toHaveLength(4);
+    expect(comparable('legacy')).toStrictEqual(comparable('modern'));
+    expect(new Set(events.map((e) => e.adapter))).toStrictEqual(new Set(['web3', 'viem']));
+  });
+});
+
 describe('8.2 troca de adaptador sem alterar a aplicação', () => {
   test('o mesmo app() com web3 v1 e com viem produz saídas idênticas', async () => {
     const run = async (chain: ReturnType<typeof withWeb3>) => {
@@ -72,6 +99,14 @@ describe('exemplos da documentação executam contra o Anvil', () => {
     const r = await quickstart(a.rpc, pk, abi, bytecode);
     expect(r.counter).toBe(5n);
     expect(r.receipt.status).toBe('success');
+  });
+  test('telemetry', async () => {
+    const csv = (await telemetry(a.rpc, ANVIL_KEYS[1], abi, bytecode)).split('\n');
+    expect(csv).toHaveLength(4);
+    expect(csv[0]).toMatch(/^network,adapter,fn,op,/);
+    expect(csv.slice(1).map((l) => l.split(',').slice(0, 5).join(','))).toStrictEqual([
+      'local,viem,constructor,deploy,ok', 'local,viem,counter(),read,ok', 'local,viem,increment(),write,ok',
+    ]);
   });
   test('multichain', async () => {
     const r = await multichain(a.rpc, b.rpc, pk, abi, bytecode);

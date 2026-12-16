@@ -180,13 +180,34 @@ describe('contract-client', () => {
     local.estimateError = { message: 'Returned error: execution reverted', data: '0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000a4f6e6c79206f776e657200000000000000000000000000000000000000000000' };
     expect(await rejects(c.on('local').transfer(A, 1n))).toMatchObject({ kind: 'revert', reason: 'Only owner' });
   });
-  test('timeout de confirmação', async () => {
+  test('confirmação após várias consultas no intervalo da rede', async () => {
     const local = new FakeAdapter();
-    const chain = createChain({ networks: { local: { adapter: local, timeoutMs: 50 } } });
+    local.pendingPolls = 3;
+    const chain = createChain({ networks: { local: { adapter: local, receiptPollingMs: 20 } } });
+    const start = performance.now();
+    const r = await chain.contract(abi, { local: CONTRACT }).on('local').deposit();
+    expect(r.status).toBe('success');
+    expect(local.count('getReceipt')).toBe(4);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(55);
+  });
+  test('timeout de confirmação para de consultar e descarta o nonce', async () => {
+    const local = new FakeAdapter();
+    local.pendingPolls = Infinity;
+    const chain = createChain({ networks: { local: { adapter: local, timeoutMs: 100, receiptPollingMs: 20 } } });
     const c = chain.contract(abi, { local: CONTRACT });
-    const write = local.write.bind(local);
-    local.write = async (r) => { local.hang = true; return write(r); };
     expect((await rejects(c.on('local').deposit())).kind).toBe('timeout');
+    const polls = local.count('getReceipt');
+    expect(polls).toBeGreaterThanOrEqual(4);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(local.count('getReceipt')).toBe(polls);
+    local.pendingPolls = 0;
+    await c.on('local').deposit();
+    expect(local.count('getPendingNonce')).toBe(2);
+  });
+  test('espera inválida na configuração', () => {
+    for (const cfg of [{ timeoutMs: 0 }, { receiptPollingMs: -1 }, { receiptPollingMs: 1.5 }]) {
+      expect(() => createChain({ networks: { local: { adapter: new FakeAdapter(), ...cfg } } })).toThrow(/inteiro positivo/);
+    }
   });
 });
 

@@ -1,6 +1,6 @@
-import { ChainError, createChain, REVERT_WITHOUT_REASON, type ChainAdapter, type Hex } from '@abichain/core';
+import { ChainError, createChain, REVERT_WITHOUT_REASON, type ChainAdapter, type Hex, type TelemetryEvent } from '@abichain/core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ANVIL_KEYS, startAnvil, type Anvil } from './anvil.js';
+import { ANVIL_KEYS, rpcCall, startAnvil, type Anvil } from './anvil.js';
 import { loadConformanceArtifact } from './artifact.js';
 import { ADDR_A, EXPECTED_ECHO, EXPECTED_ITEM, EXPECTED_READS, RECEIPT_KEYS } from './expected.js';
 
@@ -21,6 +21,7 @@ export function runConformance(name: string, factory: AdapterFactory) {
     let anvil: Anvil;
     let c: any;
     let chain: ReturnType<typeof createChain>;
+    let address: Hex;
 
     beforeAll(async () => {
       anvil = await startAnvil();
@@ -31,7 +32,8 @@ export function runConformance(name: string, factory: AdapterFactory) {
         },
       });
       const deployed = await chain.deploy({ abi, bytecode, args: [5n], value: 1000n, name: 'Conformance' }, 'local');
-      c = chain.contract(abi, { local: deployed.address, readonly: deployed.address }, { name: 'Conformance' });
+      address = deployed.address;
+      c = chain.contract(abi, { local: address, readonly: address }, { name: 'Conformance' });
     });
     afterAll(async () => { await anvil?.stop(); });
 
@@ -104,6 +106,39 @@ export function runConformance(name: string, factory: AdapterFactory) {
       });
     });
 
+    describe('telemetria', () => {
+      // Cadeia própria com callback, na mesma rede local, conta 2 para não disputar nonce com os outros casos.
+      const events: TelemetryEvent[] = [];
+      let tc: any;
+      beforeAll(() => {
+        const t = createChain({
+          networks: { local: { adapter: factory({ rpc: anvil.rpc, privateKey: ANVIL_KEYS[2] }), receiptPollingMs: 20 } },
+          onTelemetry: (e) => { events.push(e); },
+        });
+        tc = t.contract(abi, { local: address }, { name: 'Conformance' });
+      });
+      const last = () => events[events.length - 1];
+      test('leitura', async () => {
+        await tc.on('local').getUint();
+        expect(last()).toMatchObject({ network: 'local', contract: 'Conformance', fn: 'getUint()', op: 'read', status: 'ok' });
+        expect(Object.keys(last().phases).sort()).toEqual(['call', 'normalize', 'validate']);
+        expect(last().adapter).toBe(factory({ rpc: anvil.rpc }).name);
+      });
+      test('transação: fases, margem e custo', async () => {
+        const r = await tc.on('local').increment();
+        const e = last();
+        expect(e).toMatchObject({ op: 'write', status: 'ok', fn: 'increment()', hash: r.hash, gasUsed: r.gasUsed, effectiveGasPrice: r.effectiveGasPrice, costWei: r.costWei });
+        expect(Object.keys(e.phases).sort()).toEqual(['estimate', 'fee', 'nonce', 'normalize', 'receipt', 'submit', 'validate']);
+        expect(e.gasLimit).toBe((e.gasEstimate! * 12n + 9n) / 10n);
+        expect(e.gasUsed!).toBeLessThanOrEqual(e.gasLimit!);
+        expect(e.receiptPolls).toBeGreaterThanOrEqual(1);
+      });
+      test('revert na estimativa', async () => {
+        await rejects(tc.on('local').failWithReason());
+        expect(last()).toMatchObject({ status: 'error', errorKind: 'revert', failedPhase: 'estimate' });
+      });
+    });
+
     describe('erros normalizados', () => {
       test('revert com mensagem (estimativa)', async () => {
         expect(await rejects(c.on('local').failWithReason())).toMatchObject({
@@ -129,6 +164,24 @@ export function runConformance(name: string, factory: AdapterFactory) {
         const off = createChain({ networks: { off: { adapter: factory({ rpc: 'http://127.0.0.1:1' }) } } });
         const oc: any = off.contract(abi, { off: ADDR_A });
         expect((await rejects(oc.on('off').getUint())).kind).toBe('rpc');
+      });
+      test('timeout de confirmação sem consultas posteriores', async () => {
+        const base = factory({ rpc: anvil.rpc, privateKey: ANVIL_KEYS[1] });
+        let polls = 0;
+        const counted: ChainAdapter = { ...base, getReceipt: (h) => { polls++; return base.getReceipt(h); } };
+        const slow = createChain({ networks: { slow: { adapter: counted, timeoutMs: 300, receiptPollingMs: 50 } } });
+        const sc: any = slow.contract(abi, { slow: address }, { name: 'Conformance' });
+        await rpcCall(anvil.rpc, 'evm_setAutomine', [false]);
+        try {
+          expect((await rejects(sc.on('slow').increment())).kind).toBe('timeout');
+          const after = polls;
+          expect(after).toBeGreaterThanOrEqual(4);
+          await new Promise((r) => setTimeout(r, 200));
+          expect(polls).toBe(after);
+        } finally {
+          await rpcCall(anvil.rpc, 'evm_setAutomine', [true]);
+          await rpcCall(anvil.rpc, 'evm_mine');
+        }
       });
     });
   });

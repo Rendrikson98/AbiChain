@@ -29,4 +29,4 @@ export async function quickstart(rpc: string, privateKey: Hex, abi: readonly unk
 }
 ```
 
-O adaptador usa `readContract`, `writeContract`, `deployContract` e `estimateFeesPerGas` (com fallback para `gasPrice` em redes sem EIP-1559). Gas, nonce, teto de custo e normalização ficam no core, por isso o comportamento é idêntico ao do adaptador web3 (verificado pela suíte de conformidade em `packages/conformance`).
+O adaptador usa `readContract`, `writeContract`, `deployContract`, `getTransactionReceipt` e `estimateFeesPerGas` (com fallback para `gasPrice` em redes sem EIP-1559). Gas, nonce, teto de custo e normalização ficam no core, por isso o comportamento é idêntico ao do adaptador web3 (verificado pela suíte de conformidade em `packages/conformance`).

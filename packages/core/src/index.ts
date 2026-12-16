@@ -5,3 +5,4 @@ export type { Receipt, RawReceipt } from './receipt.js';
 export type { CallOptions } from './validate.js';
 export type { ContractHandle, ContractMethods, Deployed, OutputOf, ReturnOf, Settled } from './types.js';
 export { toChecksumAddress, isAddress } from './checksum.js';
+export type { Phase, TelemetryCallback, TelemetryEvent } from './telemetry.js';

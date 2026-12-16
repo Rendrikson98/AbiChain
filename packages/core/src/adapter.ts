@@ -43,10 +43,14 @@ export type EstimateRequest =
  * normalização, gas, nonce e erros ficam no core.
  */
 export interface ChainAdapter {
+  /** Nome da biblioteca de conexão (ex.: 'viem', 'web3'); identifica o adaptador na telemetria. */
+  readonly name: string;
   read(req: ReadRequest): Promise<unknown>;
-  /** Aguarda a inclusão em bloco. Transação minerada e revertida DEVE resolver com o recibo, não lançar. */
-  write(req: WriteRequest): Promise<RawReceipt>;
-  deploy(req: DeployRequest): Promise<RawReceipt>;
+  /** Assina e envia; devolve o hash sem esperar a inclusão em bloco (a espera é do core). */
+  submitWrite(req: WriteRequest): Promise<Hex>;
+  submitDeploy(req: DeployRequest): Promise<Hex>;
+  /** UMA consulta ao recibo: null se ainda não minerada. Revert minerado DEVE vir como recibo, não como erro. */
+  getReceipt(hash: Hex): Promise<RawReceipt | null>;
   estimateGas(req: EstimateRequest): Promise<bigint>;
   suggestFee(): Promise<Fee>;
   getPendingNonce(): Promise<number>;

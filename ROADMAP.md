@@ -12,7 +12,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 |---|---|---|---|---|
 | 0 | Preparação do ambiente | tarefa | — | 🟡 Foundry e git feitos; falta nome e licença |
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
-| 2 | `add-telemetry` | change | 1 | ⚪ |
+| 2 | `add-telemetry` | change | 1 | 🟡 aplicada, falta revisar e arquivar |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ⚪ |
 | 4 | Publicação e CI | change | 1, 2, 3 | ⚪ |
 | 5 | Avaliação para o artigo | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | ⚪ |
@@ -40,7 +40,7 @@ Fundação: monorepo, cliente gerado da ABI, multi-rede (`on`/`all`), adaptadore
 
 ---
 
-## 2. `add-telemetry` ⚪
+## 2. `add-telemetry` 🟡
 
 Medir automaticamente cada operação, por função e por rede. É a base do experimento de custo e latência do artigo, por isso vem antes da API REST.
 

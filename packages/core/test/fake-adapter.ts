@@ -6,6 +6,7 @@ export const CONTRACT = '0x5FbDB2315678afecb367f032d93F642f64180aa3' as Hex;
 
 /** Adaptador em memória: registra chamadas e permite injetar falhas, atrasos e retornos brutos. */
 export class FakeAdapter implements ChainAdapter {
+  readonly name = 'fake';
   calls: { method: string; req?: any }[] = [];
   sent: (WriteRequest | DeployRequest)[] = [];
   pendingNonce = 0;
@@ -18,7 +19,10 @@ export class FakeAdapter implements ChainAdapter {
   revertMined = false;
   delayMs = 0;
   hang = false;
+  /** Quantas consultas ao recibo devolvem null antes da confirmação; Infinity = nunca minera. */
+  pendingPolls = 0;
   private block = 0;
+  private mined = new Map<Hex, { receipt: Record<string, unknown>; left: number }>();
 
   constructor(private key: Hex | null = ACCOUNT) {}
 
@@ -41,20 +45,31 @@ export class FakeAdapter implements ChainAdapter {
   async suggestFee() { this.calls.push({ method: 'suggestFee' }); return this.fee; }
   async getPendingNonce() { this.calls.push({ method: 'getPendingNonce' }); return this.pendingNonce; }
   account() { return this.key ?? undefined; }
-  private async mine(req: WriteRequest | DeployRequest, deploy: boolean) {
+  private async submit(req: WriteRequest | DeployRequest, deploy: boolean): Promise<Hex> {
     this.calls.push({ method: deploy ? 'deploy' : 'write', req });
     await this.wait();
     const err = this.writeError?.(req);
     if (err) throw err;
     this.sent.push(req);
     const price = 'gasPrice' in req.fee ? req.fee.gasPrice : req.fee.maxFeePerGas;
-    return {
-      status: this.revertMined ? 'reverted' : 'success', transactionHash: `0x${(++this.block).toString(16).padStart(64, '0')}`,
-      blockNumber: BigInt(this.block), gasUsed: 21_000n, effectiveGasPrice: price, contractAddress: deploy ? CONTRACT.toLowerCase() : null,
-    };
+    const hash = `0x${(++this.block).toString(16).padStart(64, '0')}` as Hex;
+    this.mined.set(hash, {
+      left: this.pendingPolls,
+      receipt: {
+        status: this.revertMined ? 'reverted' : 'success', transactionHash: hash,
+        blockNumber: BigInt(this.block), gasUsed: 21_000n, effectiveGasPrice: price, contractAddress: deploy ? CONTRACT.toLowerCase() : null,
+      },
+    });
+    return hash;
   }
-  write(req: WriteRequest) { return this.mine(req, false); }
-  deploy(req: DeployRequest) { return this.mine(req, true); }
+  submitWrite(req: WriteRequest) { return this.submit(req, false); }
+  submitDeploy(req: DeployRequest) { return this.submit(req, true); }
+  async getReceipt(hash: Hex) {
+    this.calls.push({ method: 'getReceipt', req: hash });
+    const tx = this.mined.get(hash);
+    if (!tx || tx.left-- > 0) return null;
+    return tx.receipt;
+  }
   toChainError(raw: unknown) {
     const e = raw as { message?: string; data?: string };
     return { ...classifyMessage(String(e?.message ?? raw)), data: e?.data };

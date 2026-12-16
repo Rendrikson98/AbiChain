@@ -42,28 +42,43 @@ export function web3Adapter({ rpc, privateKey }: Web3AdapterOptions): ChainAdapt
   const deployData = (abi: readonly unknown[], bytecode: Hex, args: unknown[]) =>
     contract(abi).deploy({ data: bytecode, arguments: toWeb3(args) as unknown[] }).encodeABI() as Hex;
 
-  /** Envia pela carteira local. Revert minerado: web3 lança com `receipt`; aqui vira recibo (contrato do adaptador). */
-  async function send(tx: Record<string, unknown>) {
-    try {
-      return await web3.eth.sendTransaction(tx as any);
-    } catch (e: any) {
-      if (e?.receipt && e.receipt.status === false) return e.receipt;
-      throw e;
-    }
+  /**
+   * Assina com a carteira do web3 e envia o bruto, devolvendo o hash. Evita sendTransaction, cujo PromiEvent
+   * mantém um laço de confirmação próprio consultando o nó em segundo plano (design T2).
+   */
+  async function send(tx: Record<string, unknown>): Promise<Hex> {
+    const signed = await web3.eth.accounts.signTransaction(tx as any, privateKey!);
+    const hash = await rpcCall<string>('eth_sendRawTransaction', [signed.rawTransaction]);
+    return hash.toLowerCase() as Hex;
+  }
+
+  /** JSON-RPC pelo provider do próprio web3; erro do nó vira Error com a mensagem do nó. */
+  function rpcCall<T>(method: string, params: unknown[]): Promise<T> {
+    return new Promise((resolve, reject) => {
+      (web3.currentProvider as any).send({ jsonrpc: '2.0', id: Date.now(), method, params }, (err: any, res: any) => {
+        if (err) return reject(err);
+        if (res?.error) return reject(Object.assign(new Error(`Returned error: ${res.error.message}`), { data: res.error.data }));
+        resolve(res.result);
+      });
+    });
   }
 
   return {
+    name: 'web3',
     read: ({ abi, address: to, functionName, args, from: caller }) =>
       contract(abi, to).methods[functionName](...(toWeb3(args) as unknown[])).call(caller ? { from: caller } : {}),
 
-    write: ({ abi, address: to, functionName, args, value, gas, fee, nonce }) =>
+    submitWrite: ({ abi, address: to, functionName, args, value, gas, fee, nonce }) =>
       send({
         from: from(), to, data: callData(abi, functionName, args), gas: gas.toString(), nonce,
         value: value?.toString(), ...feeFields(fee),
       }),
 
-    deploy: ({ abi, bytecode, args, value, gas, fee, nonce }) =>
+    submitDeploy: ({ abi, bytecode, args, value, gas, fee, nonce }) =>
       send({ from: from(), data: deployData(abi, bytecode, args), gas: gas.toString(), nonce, value: value?.toString(), ...feeFields(fee) }),
+
+    // Revert minerado chega como recibo com status false; o core normaliza.
+    getReceipt: (hash: Hex) => web3.eth.getTransactionReceipt(hash) as Promise<any>,
 
     async estimateGas(req: EstimateRequest) {
       const data = req.type === 'write' ? callData(req.abi, req.functionName, req.args) : deployData(req.abi, req.bytecode, req.args);

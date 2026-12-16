@@ -7,6 +7,7 @@ import { applyMargin, checkCostCap, resolveFee, resolveGas } from './gas.js';
 import { NonceManager } from './nonce.js';
 import { normalizeOutputs } from './normalize.js';
 import { normalizeReceipt, type Receipt, type RawReceipt } from './receipt.js';
+import { createRecorder, NULL_RECORDER, type Recorder, type TelemetryCallback, type TelemetryEvent } from './telemetry.js';
 import type { ContractHandle, Deployed, Settled } from './types.js';
 import { prepareCall, validateGasOptions, type CallOptions } from './validate.js';
 
@@ -14,12 +15,16 @@ export interface NetworkConfig {
   adapter: ChainAdapter;
   /** Padrões de gas da rede: gasMargin, maxFeePerGas, maxPriorityFeePerGas, gasPrice, maxCostWei. */
   gas?: Omit<CallOptions, 'value' | 'gas'>;
-  /** Tempo máximo para a inclusão em bloco. Padrão: 120 s. */
+  /** Tempo máximo para a inclusão em bloco, contado do envio. Padrão: 120 s. */
   timeoutMs?: number;
+  /** Intervalo entre consultas ao recibo. Padrão: 1 s. */
+  receiptPollingMs?: number;
 }
 
 export interface ChainConfig {
   networks: Record<string, NetworkConfig>;
+  /** Recebe um evento por operação (leitura, transação ou deploy). Sem callback, nada é medido. */
+  onTelemetry?: TelemetryCallback;
 }
 
 export interface DeployParams {
@@ -41,6 +46,7 @@ interface Network {
   adapter: ChainAdapter;
   gas: CallOptions;
   timeoutMs: number;
+  receiptPollingMs: number;
 }
 
 interface Ctx { network: string; contract?: string; fn: string }
@@ -56,13 +62,26 @@ function withContext(e: unknown, adapter: ChainAdapter, ctx: Ctx): ChainError {
   return new ChainError({ kind: parts.kind, reason, cause: e, ...ctx });
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const t = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new ChainError({ kind: 'timeout', reason: `sem confirmação em ${ms} ms` })), ms);
-  });
-  return Promise.race([p, t]).finally(() => clearTimeout(timer));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Espera do recibo no core (design T3): mesma cadência para qualquer adaptador e nenhuma consulta após o timeout.
+ * shortcut: o prazo é checado entre consultas; uma consulta travada no RPC atrasa o timeout. Timeout por requisição se virar problema.
+ */
+async function waitReceipt(adapter: ChainAdapter, hash: Hex, net: Network, onPoll: () => void): Promise<RawReceipt> {
+  const deadline = performance.now() + net.timeoutMs;
+  for (;;) {
+    onPoll();
+    const raw = await adapter.getReceipt(hash);
+    if (raw) return raw;
+    if (performance.now() + net.receiptPollingMs > deadline) {
+      throw new ChainError({ kind: 'timeout', reason: `sem confirmação em ${net.timeoutMs} ms (tx ${hash})` });
+    }
+    await sleep(net.receiptPollingMs);
+  }
 }
+
+const positiveInt = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) > 0);
 
 const settle = async <T>(p: Promise<T>): Promise<Settled<T>> => {
   try { return { status: 'fulfilled', value: await p }; } catch (e) { return { status: 'rejected', error: e as ChainError }; }
@@ -73,9 +92,28 @@ export function createChain(config: ChainConfig) {
   for (const [name, n] of Object.entries(config.networks ?? {})) {
     if (!n?.adapter) throw configError(`rede "${name}" sem adaptador`);
     const gas = validateGasOptions((n.gas ?? {}) as Record<string, unknown>, NETWORK_GAS_KEYS, (r) => configError(`rede "${name}": ${r}`));
-    networks.set(name, { name, adapter: n.adapter, gas, timeoutMs: n.timeoutMs ?? 120_000 });
+    for (const k of ['timeoutMs', 'receiptPollingMs'] as const) {
+      if (!positiveInt(n[k])) throw configError(`rede "${name}": ${k} deve ser inteiro positivo`);
+    }
+    networks.set(name, { name, adapter: n.adapter, gas, timeoutMs: n.timeoutMs ?? 120_000, receiptPollingMs: n.receiptPollingMs ?? 1_000 });
   }
   const nonces = new NonceManager();
+  const { onTelemetry } = config;
+
+  /** Executa uma operação com seu gravador e emite o evento ao terminar, com sucesso ou erro. */
+  async function measured<T>(net: Network, op: TelemetryEvent['op'], ctx: Ctx, run: (rec: Recorder) => Promise<T>): Promise<T> {
+    if (!onTelemetry) return run(NULL_RECORDER);
+    const rec = createRecorder(onTelemetry, net.adapter.name, op);
+    const id = () => ({ network: ctx.network, contract: ctx.contract, fn: ctx.fn });
+    try {
+      const value = await run(rec);
+      rec.finish(id());
+      return value;
+    } catch (e) {
+      rec.finish(id(), e);
+      throw e;
+    }
+  }
 
   const network = (name: string): Network => {
     const n = networks.get(name);
@@ -83,13 +121,14 @@ export function createChain(config: ChainConfig) {
     return n;
   };
 
-  /** Pipeline de escrita (design D7): limite → preço → teto → nonce → adaptador → recibo. */
+  /** Pipeline de escrita (design D7/T3): limite → preço → teto → nonce → envio → espera do recibo. */
   async function send(
     net: Network,
     ctx: Ctx,
     kind: 'write' | 'deploy',
     base: { abi: readonly unknown[]; args: unknown[]; address?: Hex; functionName?: string; bytecode?: Hex },
     options: CallOptions,
+    rec: Recorder,
     replay?: () => Promise<unknown>,
   ): Promise<Receipt> {
     const { adapter } = net;
@@ -100,28 +139,38 @@ export function createChain(config: ChainConfig) {
       const estimateReq = kind === 'write'
         ? { type: 'write' as const, abi: base.abi, address: base.address!, functionName: base.functionName!, args: base.args, value: options.value }
         : { type: 'deploy' as const, abi: base.abi, bytecode: base.bytecode!, args: base.args, value: options.value };
-      const gas = resolved.gas ?? applyMargin(await adapter.estimateGas(estimateReq), resolved.gasMargin);
-      const fee: Fee = await resolveFee(resolved.price, adapter);
-      checkCostCap(gas, fee, options.value, resolved.maxCostWei);
+      let gas = resolved.gas;
+      if (gas === undefined) {
+        const estimate = await rec.phase('estimate', () => adapter.estimateGas(estimateReq));
+        gas = applyMargin(estimate, resolved.gasMargin);
+        rec.set({ gasEstimate: estimate });
+      }
+      rec.set({ gasLimit: gas });
+      const fee: Fee = await rec.phase('fee', async () => {
+        const f = await resolveFee(resolved.price, adapter);
+        checkCostCap(gas, f, options.value, resolved.maxCostWei);
+        return f;
+      });
 
       const key = `${net.name}:${account.toLowerCase()}`;
-      const nonce = await nonces.reserve(key, () => adapter.getPendingNonce());
+      const nonce = await rec.phase('nonce', () => nonces.reserve(key, () => adapter.getPendingNonce()));
       let raw: RawReceipt;
       try {
         const req = { abi: base.abi, args: base.args, value: options.value, gas, fee, nonce };
-        raw = await withTimeout(
-          kind === 'write'
-            ? adapter.write({ ...req, address: base.address!, functionName: base.functionName! })
-            : adapter.deploy({ ...req, bytecode: base.bytecode! }),
-          net.timeoutMs,
-        );
+        const hash = await rec.phase('submit', () => kind === 'write'
+          ? adapter.submitWrite({ ...req, address: base.address!, functionName: base.functionName! })
+          : adapter.submitDeploy({ ...req, bytecode: base.bytecode! }));
+        rec.set({ hash });
+        raw = await rec.phase('receipt', () => waitReceipt(adapter, hash, net, rec.poll));
       } catch (e) {
         nonces.reset(key); // a transação pode não ter chegado ao nó: ressincroniza na próxima
         throw e;
       }
 
-      const receipt = normalizeReceipt(raw, net.name);
+      const receipt = rec.phase('normalize', () => normalizeReceipt(raw, net.name));
+      rec.set({ hash: receipt.hash, gasUsed: receipt.gasUsed, effectiveGasPrice: receipt.effectiveGasPrice, costWei: receipt.costWei });
       if (receipt.status === 'reverted') {
+        rec.fail('receipt'); // minerada e revertida: o recibo reportou a falha
         let reason = `${REVERT_WITHOUT_REASON} (motivo indisponível)`;
         if (replay) {
           try { await replay(); } catch (e) { reason = withContext(e, adapter, ctx).reason; }
@@ -134,28 +183,38 @@ export function createChain(config: ChainConfig) {
     }
   }
 
-  async function invoke(netName: string, abi: readonly unknown[], index: ReturnType<typeof indexFunctions>, address: Hex, contract: string | undefined, name: string, args: unknown[]) {
+  function invoke(netName: string, abi: readonly unknown[], index: ReturnType<typeof indexFunctions>, address: Hex, contract: string | undefined, name: string, args: unknown[]) {
     const net = network(netName);
-    let fn: AbiFunction;
-    let prepared: ReturnType<typeof prepareCall>;
     const ctx: Ctx = { network: netName, contract, fn: name };
-    try {
-      fn = resolveFunction(index, name, args);
-      ctx.fn = signature(fn);
-      prepared = prepareCall(fn, args, ctx.fn);
-    } catch (e) {
-      throw withContext(e, net.adapter, ctx);
+    // Tipo da operação depende da sobrecarga resolvida; só calcula com telemetria ativa. Falha aqui reaparece na fase validate.
+    let op: TelemetryEvent['op'] = 'read';
+    if (onTelemetry) {
+      try { if (!isRead(resolveFunction(index, name, args))) op = 'write'; } catch { /* idem */ }
     }
-    const one = [fn];
-    const readReq = { abi: one, address, functionName: fn.name, args: prepared.args };
-    if (isRead(fn)) {
+    return measured(net, op, ctx, async (rec) => {
+      let fn: AbiFunction;
+      let prepared: ReturnType<typeof prepareCall>;
       try {
-        return normalizeOutputs(await net.adapter.read(readReq), fn.outputs);
+        ({ fn, prepared } = rec.phase('validate', () => {
+          const f = resolveFunction(index, name, args);
+          ctx.fn = signature(f);
+          return { fn: f, prepared: prepareCall(f, args, ctx.fn) };
+        }));
       } catch (e) {
         throw withContext(e, net.adapter, ctx);
       }
-    }
-    return send(net, ctx, 'write', readReq, prepared.options, () => net.adapter.read({ ...readReq, from: net.adapter.account() }));
+      const one = [fn];
+      const readReq = { abi: one, address, functionName: fn.name, args: prepared.args };
+      if (isRead(fn)) {
+        try {
+          const raw = await rec.phase('call', () => net.adapter.read(readReq));
+          return rec.phase('normalize', () => normalizeOutputs(raw, fn.outputs));
+        } catch (e) {
+          throw withContext(e, net.adapter, ctx);
+        }
+      }
+      return send(net, ctx, 'write', readReq, prepared.options, rec, () => net.adapter.read({ ...readReq, from: net.adapter.account() }));
+    });
   }
 
   function contract<const A extends readonly unknown[]>(abi: A, addresses: Record<string, string>, opts: { name?: string } = {}): ContractHandle<A> {
@@ -195,18 +254,22 @@ export function createChain(config: ChainConfig) {
     const net = network(netName);
     const ctx: Ctx = { network: netName, contract: params.name, fn: 'constructor' };
     const { abi, bytecode, args = [], name: _n, ...opts } = params;
-    let prepared: ReturnType<typeof prepareCall>;
-    try {
-      if (typeof bytecode !== 'string' || !/^0x([0-9a-fA-F]{2})+$/.test(bytecode)) throw configError('bytecode inválido: exige hex 0x não vazio');
-      const ctor: Pick<AbiConstructor, 'inputs' | 'stateMutability'> = findConstructor(abi) ?? { inputs: [], stateMutability: 'nonpayable' };
-      const clean = Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined));
-      prepared = prepareCall(ctor, [...args, clean], 'constructor');
-    } catch (e) {
-      throw withContext(e, net.adapter, ctx);
-    }
-    const receipt = await send(net, ctx, 'deploy', { abi, bytecode, args: prepared.args }, prepared.options);
-    if (!receipt.contractAddress) throw new ChainError({ kind: 'unknown', reason: 'recibo de deploy sem contractAddress', cause: receipt, ...ctx });
-    return { address: receipt.contractAddress, receipt };
+    return measured(net, 'deploy', ctx, async (rec) => {
+      let prepared: ReturnType<typeof prepareCall>;
+      try {
+        prepared = rec.phase('validate', () => {
+          if (typeof bytecode !== 'string' || !/^0x([0-9a-fA-F]{2})+$/.test(bytecode)) throw configError('bytecode inválido: exige hex 0x não vazio');
+          const ctor: Pick<AbiConstructor, 'inputs' | 'stateMutability'> = findConstructor(abi) ?? { inputs: [], stateMutability: 'nonpayable' };
+          const clean = Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined));
+          return prepareCall(ctor, [...args, clean], 'constructor');
+        });
+      } catch (e) {
+        throw withContext(e, net.adapter, ctx);
+      }
+      const receipt = await send(net, ctx, 'deploy', { abi, bytecode, args: prepared.args }, prepared.options, rec);
+      if (!receipt.contractAddress) throw new ChainError({ kind: 'unknown', reason: 'recibo de deploy sem contractAddress', cause: receipt, ...ctx });
+      return { address: receipt.contractAddress, receipt };
+    });
   }
 
   /** Deploy em uma rede (lança em erro) ou em várias (resultado por rede, sem lançar). */

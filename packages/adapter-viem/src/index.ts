@@ -1,7 +1,7 @@
 import type { ChainAdapter, ChainErrorParts, EstimateRequest, Fee, Hex } from '@abichain/core';
 import { REVERT_WITHOUT_REASON, classifyMessage } from '@abichain/core';
 import {
-  BaseError, ContractFunctionRevertedError, createPublicClient, createWalletClient, encodeDeployData, http, type Abi,
+  BaseError, ContractFunctionRevertedError, TransactionReceiptNotFoundError, createPublicClient, createWalletClient, encodeDeployData, http, type Abi,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
@@ -11,13 +11,10 @@ export interface ViemAdapterOptions {
   privateKey?: Hex;
 }
 
-/** Maior atraso aceito pelos timers do Node (Infinity vira 1 ms). */
-const MAX_TIMER = 2_147_483_647;
-
 const feeFields = (fee: Fee) =>
   'gasPrice' in fee ? { gasPrice: fee.gasPrice } : { maxFeePerGas: fee.maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas };
 
-/** Adaptador viem v2: usa readContract/writeContract/deployContract e devolve dados brutos ao core. */
+/** Adaptador viem v2: usa readContract/writeContract/deployContract/getTransactionReceipt e devolve dados brutos ao core. */
 export function viemAdapter({ rpc, privateKey }: ViemAdapterOptions): ChainAdapter {
   const transport = http(rpc);
   const pub = createPublicClient({ transport });
@@ -29,23 +26,27 @@ export function viemAdapter({ rpc, privateKey }: ViemAdapterOptions): ChainAdapt
   };
 
   return {
+    name: 'viem',
     read: ({ abi, address, functionName, args, from }) =>
       pub.readContract({ abi: abi as Abi, address, functionName, args, account: from }),
 
-    async write({ abi, address, functionName, args, value, gas, fee, nonce }) {
-      const { wallet } = needWallet();
-      const hash = await wallet.writeContract({
+    submitWrite: ({ abi, address, functionName, args, value, gas, fee, nonce }) =>
+      needWallet().wallet.writeContract({
         abi: abi as Abi, address, functionName, args, value, gas, nonce, chain: null, ...feeFields(fee),
-      } as any);
-      return pub.waitForTransactionReceipt({ hash, timeout: MAX_TIMER }); // o core controla o timeout
-    },
+      } as any),
 
-    async deploy({ abi, bytecode, args, value, gas, fee, nonce }) {
-      const { wallet } = needWallet();
-      const hash = await wallet.deployContract({
+    submitDeploy: ({ abi, bytecode, args, value, gas, fee, nonce }) =>
+      needWallet().wallet.deployContract({
         abi: abi as Abi, bytecode, args, value, gas, nonce, chain: null, ...feeFields(fee),
-      } as any);
-      return pub.waitForTransactionReceipt({ hash, timeout: MAX_TIMER });
+      } as any),
+
+    async getReceipt(hash) {
+      try {
+        return await pub.getTransactionReceipt({ hash });
+      } catch (e) {
+        if (e instanceof TransactionReceiptNotFoundError) return null; // ainda pendente
+        throw e;
+      }
     },
 
     estimateGas(req: EstimateRequest) {
