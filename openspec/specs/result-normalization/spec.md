@@ -68,7 +68,7 @@ O sistema SHALL devolver, para toda transação e deploy confirmados, um recibo 
 - **THEN** o recibo contém todos os campos listados e `costWei` igual a `gasUsed` × `effectiveGasPrice`
 
 ### Requirement: Erro normalizado
-O sistema SHALL lançar todo erro como um erro único da biblioteca contendo `network`, `contract`, `fn`, `kind`, `reason` legível e `cause` com o erro original, onde `kind` é um de `revert`, `rpc`, `funds`, `nonce`, `timeout`, `invalid-argument`, `config` ou `unknown`.
+O sistema SHALL lançar todo erro como um erro único da biblioteca contendo `network`, `contract`, `fn`, `kind`, `reason` legível e `cause` com o erro original, onde `kind` é um de `revert`, `out-of-gas`, `rpc`, `funds`, `nonce`, `timeout`, `invalid-argument`, `config` ou `unknown`. Uma transação minerada e revertida que consumiu todo o limite de gas enviado, sem motivo de revert obtido pelo replay, SHALL ser lançada com `kind` igual a `out-of-gas` e `reason` informando o limite esgotado.
 
 #### Scenario: Revert com mensagem
 - **WHEN** uma transação reverte com `require(false, "Only owner")`
@@ -81,6 +81,10 @@ O sistema SHALL lançar todo erro como um erro único da biblioteca contendo `ne
 #### Scenario: Erro não classificado
 - **WHEN** a biblioteca de conexão produz um erro em formato desconhecido
 - **THEN** o sistema lança erro com `kind` igual a `unknown` e o erro original em `cause`
+
+#### Scenario: Limite de gas esgotado
+- **WHEN** uma transação é enviada com um limite de gas abaixo do necessário, é minerada e reverte consumindo todo o limite
+- **THEN** o sistema lança erro com `kind` igual a `out-of-gas`, `reason` contendo o limite enviado e o recibo em `cause`
 
 ### Requirement: Normalização independente de aplicação
 O sistema SHALL determinar a normalização exclusivamente pelos tipos declarados na ABI, sem regras específicas para nomes de funções ou contratos.
