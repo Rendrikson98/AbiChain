@@ -16,7 +16,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
-| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 a 4.5 concluídos; falta conferir a reprodução de cada um com um comando |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | ✅ 4.1 a 4.5 concluídos e reproduzíveis, um comando por experimento |
 | 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
 | 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
@@ -72,7 +72,7 @@ Gerar, a partir da ABI, endpoints HTTP como handler agnóstico (Web `Request` �
 
 ---
 
-## 4. Avaliação para o artigo (local) 🟡
+## 4. Avaliação para o artigo (local) ✅
 
 Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só a biblioteca), e usa os pacotes daqui como dependência local (`file:` apontando para `packages/*`, após `npm run build`), sem publicar. Os experimentos rodam na máquina, com Anvil e a telemetria da etapa 2; o 4.3 acrescenta testnets públicas.
 
@@ -115,6 +115,8 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Trabalhos relacionados levantados (2026-12-21, `4.5-comparacao/trabalhos-relacionados.md`): já existem REST gerado da ABI (abi2api, web3j-openapi, FireFly) e troca por adaptadores (Drift), então a contribuição está na combinação avaliada, não em cada parte. Na Drift, o erro de revert muda com o adaptador; na biblioteca, não.
 
 **Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas prontas para o artigo (sem gráficos), todos reproduzíveis com um comando. O 4.3 depende de testnets públicas; os demais rodam só na máquina.
+
+Conferido em 2026-12-22: 4.2, 4.4 e 4.5 repetem exatamente o publicado; no 4.1 as chamadas ao nó são idênticas e os tempos mantêm o sentido das diferenças; no 4.3 as tabelas saem dos dados brutos, sem nova medição. Comandos no README da avaliação. O 4.2 e o 4.4 dependem do repositório StreamingChain (commit `48d1809`), a resolver se a avaliação for publicada.
 
 ---
 
