@@ -5,3 +5,4 @@ cache/
 # artefato do contrato sintético é versionado para os testes não exigirem forge
 packages/conformance/out/*
 !packages/conformance/out/Conformance.sol/
+.env
