@@ -16,7 +16,7 @@ Planejamento dos próximos passos do repositório. Cada etapa vira uma exploraç
 | 1 | `add-core-multichain-adapters` | change | 0 | ✅ arquivada em 2026-12-15 |
 | 2 | `add-telemetry` | change | 1 | ✅ arquivada em 2026-12-15 |
 | 3 | `add-abi-rest-handler` | change | 1 (2 opcional) | ✅ arquivada em 2026-12-15 |
-| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1, 4.2 e 4.4 concluídos, 4.5 medido |
+| 4 | Avaliação para o artigo (local) | estudo (fora da biblioteca) | 1, 2 (3 para o estudo de caso) | 🟡 4.1 a 4.5 concluídos; falta conferir a reprodução de cada um com um comando |
 | 5 | Fase 2 (backlog) | changes futuras | 1 | ⚪ |
 | 6 | Publicação e CI | change | 1–5 | ⚪ por último |
 
@@ -88,12 +88,13 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Métricas: linhas de código de integração antes/depois (`cloc`), arquivos alterados na adoção e na troca.
 - Concluído (2026-12-16, `../biblioteca-avaliacao/4.2-estudo-caso`): valores de negócio idênticos antes/depois e entre web3 e viem; a adoção corrigiu dois bugs do original (gas do deploy e motivo do revert perdido). Integração 325 → 297 linhas, 5 arquivos na adoção; troca de adaptador em 6 linhas de 2 arquivos, controller intacto. A adoção revelou a falta de suporte a CommonJS, corrigida em `support-commonjs-consumers`.
 
-### 4.3 Experimento multi-rede: custo e latência
-- Redes: três testnets públicas, **Sepolia**, **Arbitrum Sepolia** e **Polygon Amoy** (perfis diferentes: L1, L2 rollup e sidechain), mais **um Anvil** como referência sem latência de rede.
+### 4.3 Experimento multi-rede: custo e latência ✅
+- Redes: **Sepolia**, mais **um Anvil** como referência sem latência de rede. Escopo reduzido em 2026-12-21: Arbitrum Sepolia e Polygon Amoy saíram, e com elas a comparação entre L1, L2 e sidechain (limitação a declarar).
 - Mesmas quatro variantes do 4.1 (biblioteca+viem, biblioteca+web3, viem e web3 diretos), com a telemetria por fase.
-- Execuções, por rede, variante e sessão: 50 leituras, 20 transações e 3 deploys, com 2 de aquecimento. **3 sessões** em dias e horários diferentes (manhã, tarde e noite), para a variação de carga das redes aparecer nos dados. Resumo: mediana e p95 por sessão, e faixa entre sessões.
-- Custo estimado por sessão e rede: 92 transações e deploys de um contrato mínimo, abaixo de 0,02 ETH de teste.
-- Requer do usuário: uma carteira só de teste com saldo de faucet nas três redes, chave em variável de ambiente (nunca no repositório), e as URLs de RPC.
+- Concluído em 2026-12-22 (`../biblioteca-avaliacao/4.3-multirede`, tabelas em `tabelas.md`). A espera do bloco (11 a 12 s) domina e a biblioteca não aparece como mais lenta em transações nem deploys; gas idêntico nas quatro variantes. O custo muda com o adaptador: o web3 v1 usa gorjeta fixa de 2,5 gwei, e a biblioteca mantém a taxa padrão de cada um.
+- Execuções, por rede, variante e sessão: 50 leituras, 20 transações e 3 deploys, com 2 de aquecimento. **3 sessões** em horários diferentes (manhã, tarde e noite; em dois dias seguidos), para a variação de carga das redes aparecer nos dados. Resumo: mediana e p95 por sessão, e faixa entre sessões.
+- Custo por sessão: 88 transações e 20 deploys, com o aquecimento, cerca de 16 milhões de gas (na Sepolia o deploy mínimo custa 687 mil de gas); 0,016 ETH de teste a 1 gwei.
+- Requer do usuário: uma carteira só de teste com saldo de faucet na Sepolia e a URL de RPC, ambas no `.env` da pasta de avaliação (nunca no repositório).
 
 ### 4.4 Experimento: migração por agente de IA × troca de adaptador ✅
 - Entrada: a camada de integração web3 v1 do StreamingChain-Backend (a mesma do 4.2), congelada no commit `48d1809` e copiada por script para uma pasta isolada por execução.
@@ -104,13 +105,14 @@ Fica na pasta `../biblioteca-avaliacao`, fora deste repositório (que será só 
 - Comparação: a troca pela biblioteca, medida no 4.2: 6 linhas em 2 arquivos (import, 3 adaptadores e 2 dependências), controller intacto.
 - Executado (2026-12-16, `../biblioteca-avaliacao/4.4-migracao-ia`): sem regressão em relação ao original — Opus 4/5, Sonnet 1/5, Haiku 0/5 (uma Haiku nem carrega). Nenhuma migração recupera o motivo do revert nem resolve a concorrência. A adoção da biblioteca tem mais regressões de formato (bigint, recibo normalizado) que as boas migrações, corrige gas do deploy e revert, e falha na concorrência por falta de gas (estimativa sobre o mesmo estado, reportada como revert sem motivo). Os achados da biblioteca foram corrigidos em `handle-out-of-gas-and-fixed-gas-limit` (`out-of-gas` e limite fixo por rede); a adoção corrigida compila, passa nos três casos em que o original falha e diverge só no formato normalizado, igual em viem e web3. Correções manuais até passar: as 11 migrações com regressão ou erro de compilação igualam o original com +1 a +7 linhas (mediana 3, total +38 −28); os defeitos mais comuns, endereço sem checksum e recibo fora do formato esperado (8 de 15 cada), são o que a biblioteca normaliza por padrão, e nenhuma correção toca nas três falhas do original.
 
-### 4.5 Comparação com bibliotecas existentes 🟡
+### 4.5 Comparação com bibliotecas existentes ✅
 - Mesmo conjunto de operações escrito com web3.js, ethers, viem e a biblioteca; comparar código necessário.
 - Levantamento de trabalhos relacionados, incluindo se já existe geração de API REST a partir da ABI.
 - Roteiro único, escrito quatro vezes: (1) deploy do contrato; (2) leitura de um valor; (3) transação com espera do recibo; (4) tratamento de revert com mensagem; (5) a mesma leitura em duas redes ao mesmo tempo; (6) resultado serializado em JSON.
 - Métricas: linhas de código (`cloc`) e conceitos que o programador precisa conhecer (provider, signer, ABI, conversão de bigint, nonce, espera de recibo…), contados com uma lista fixa definida antes de escrever as versões.
 - Cada versão roda no Anvil e produz o mesmo JSON, para garantir que as quatro fazem a mesma coisa.
-- Roteiro implementado e medido (2026-12-16, `../biblioteca-avaliacao/4.5-comparacao`): linhas/conceitos — web3 25/11, ethers 24/10, viem 33/11, biblioteca 23/9. Diferença pequena neste roteiro. Falta o levantamento de trabalhos relacionados.
+- Roteiro implementado e medido (2026-12-16, `../biblioteca-avaliacao/4.5-comparacao`): linhas/conceitos — web3 25/11, ethers 24/10, viem 33/11, biblioteca 23/9; Drift 33/11, acrescentada em 2026-12-21. Diferença pequena neste roteiro.
+- Trabalhos relacionados levantados (2026-12-21, `4.5-comparacao/trabalhos-relacionados.md`): já existem REST gerado da ABI (abi2api, web3j-openapi, FireFly) e troca por adaptadores (Drift), então a contribuição está na combinação avaliada, não em cada parte. Na Drift, o erro de revert muda com o adaptador; na biblioteca, não.
 
 **Pronto quando:** cada experimento tem protocolo, dados brutos e tabelas prontas para o artigo (sem gráficos), todos reproduzíveis com um comando. O 4.3 depende de testnets públicas; os demais rodam só na máquina.
 
