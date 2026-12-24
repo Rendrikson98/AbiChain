@@ -30,7 +30,7 @@ The detailed reference in each package is written in Portuguese.
 Requires Node.js 22.12 or later. The packages are not published on npm; build them from this repository:
 
 ```sh
-git clone <repository-url> abichain
+git clone https://github.com/Rendrikson98/AbiChain.git abichain
 cd abichain
 npm install
 npm run build
@@ -185,6 +185,7 @@ The tests start local networks with Anvil, so [Foundry](https://getfoundry.sh) m
 
 ```sh
 npm install
+npm run build
 npm run typecheck
 npm test
 ```

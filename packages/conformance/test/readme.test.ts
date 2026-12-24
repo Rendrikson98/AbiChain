@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 const root = new URL('../../../', import.meta.url);
-const read = (p: string) => readFileSync(new URL(p, root), 'utf8');
+const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replaceAll('\r\n', '\n');
 
 for (const readme of ['README.md', 'packages/core/README.md', 'packages/adapter-viem/README.md', 'packages/adapter-web3/README.md', 'packages/rest/README.md']) {
   test(`exemplos de ${readme} estão sincronizados`, () => {
