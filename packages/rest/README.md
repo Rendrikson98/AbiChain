@@ -2,9 +2,7 @@
 
 Rotas HTTP geradas da ABI para [`@abichain/core`](../core). `createRestHandler` devolve uma função `(Request) => Promise<Response>` (API Web padrão), sem dependência de framework.
 
-```sh
-npm install @abichain/core @abichain/rest
-```
+Instalação a partir do código: ver o [README da raiz](../../README.md#installation).
 
 ## Exemplo
 

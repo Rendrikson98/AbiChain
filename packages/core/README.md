@@ -2,8 +2,6 @@
 
 Núcleo da biblioteca: gera o acesso às funções de um contrato a partir da ABI, opera várias redes ao mesmo tempo e devolve valores, recibos e erros num formato único, qualquer que seja a biblioteca de conexão. Não depende de nenhuma biblioteca blockchain; a conexão vem de um adaptador por rede ([`@abichain/adapter-viem`](../adapter-viem), [`@abichain/adapter-web3`](../adapter-web3)).
 
-> Nome de trabalho. Nome definitivo, escopo npm e licença ainda em aberto (ver `ROADMAP.md`).
-
 ## Requisitos
 
 Node 22.12 ou superior (campo `engines` de cada pacote). Os pacotes são ESM e também carregam em projetos CommonJS, com `require`, que recebe o mesmo módulo do `import` (a mesma classe `ChainError`):

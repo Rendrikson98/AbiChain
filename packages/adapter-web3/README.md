@@ -2,9 +2,7 @@
 
 Adaptador [web3.js](https://github.com/ChainSafe/web3.js) **v1** para [`@abichain/core`](../core), para projetos legados. O web3.js foi arquivado pela ChainSafe em 04/03/2025; use este adaptador para adotar a biblioteca sem trocar a dependência de imediato, e depois troque para o adaptador viem.
 
-```sh
-npm install @abichain/core @abichain/adapter-web3 web3@1
-```
+Instalação a partir do código: ver o [README da raiz](../../README.md#installation). A biblioteca de conexão (`web3@1`) precisa ser instalada no projeto.
 
 `web3Adapter({ rpc, privateKey? })` — a chave é registrada na carteira local do web3 (`web3.eth.accounts.wallet`); sem ela a rede é somente leitura.
 

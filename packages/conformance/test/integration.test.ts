@@ -3,6 +3,7 @@ import { createChain, type TelemetryEvent } from '@abichain/core';
 import { viemAdapter } from '@abichain/adapter-viem';
 import { web3Adapter } from '@abichain/adapter-web3';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { counter } from '../../../examples/counter.js';
 import { multichain } from '../../../examples/multichain.js';
 import { quickstart } from '../../../examples/quickstart.js';
 import { telemetry } from '../../../examples/telemetry.js';
@@ -99,6 +100,12 @@ describe('exemplos da documentação executam contra o Anvil', () => {
     const r = await quickstart(a.rpc, pk, abi, bytecode);
     expect(r.counter).toBe(5n);
     expect(r.receipt.status).toBe('success');
+  });
+  test('counter (README da raiz)', async () => {
+    const { address } = await withViem(a.rpc, ANVIL_KEYS[2]).deploy({ abi, bytecode, args: [5n] }, 'local');
+    const r = await counter(a.rpc, ANVIL_KEYS[2], address);
+    expect(r.before).toBe(5n);
+    expect(r.gasUsed).toBeGreaterThan(0n);
   });
   test('telemetry', async () => {
     const csv = (await telemetry(a.rpc, ANVIL_KEYS[1], abi, bytecode)).split('\n');

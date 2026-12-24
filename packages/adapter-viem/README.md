@@ -2,9 +2,7 @@
 
 Adaptador [viem](https://viem.sh) v2 para [`@abichain/core`](../core). Adaptador padrão recomendado.
 
-```sh
-npm install @abichain/core @abichain/adapter-viem viem
-```
+Instalação a partir do código: ver o [README da raiz](../../README.md#installation). A biblioteca de conexão (`viem@2`) precisa ser instalada no projeto.
 
 `viemAdapter({ rpc, privateKey? })` — sem `privateKey` a rede é somente leitura.
 
