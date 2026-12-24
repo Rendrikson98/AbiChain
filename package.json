@@ -1,6 +1,7 @@
 {
   "name": "abichain-monorepo",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/core",

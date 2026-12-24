@@ -1,6 +1,7 @@
 {
   "name": "@abichain/adapter-web3",
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "license": "MIT",
   
   "type": "module",
   "main": "./dist/index.js",
@@ -9,7 +10,7 @@
   "files": ["dist"],
   "engines": { "node": ">=22.12" },
   "scripts": { "build": "tsc -p tsconfig.json" },
-  "dependencies": { "@abichain/core": "0.0.0" },
+  "dependencies": { "@abichain/core": "1.0.0" },
   "peerDependencies": { "web3": "^1.10.4" },
   "devDependencies": { "web3": "1.10.4" }
 }
